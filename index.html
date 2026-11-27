@@ -37,7 +37,7 @@
 <link rel="preload" href="data/books.json" as="fetch" crossorigin>
 <link rel="preload" href="data/paintings.json" as="fetch" crossorigin>
 <link rel="preload" href="fonts/ptserif-400-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=82">
+<link rel="stylesheet" href="styles.css?v=89">
 <script>
   // Решаем до отрисовки, что показывать: лендинг или само приложение,
   // чтобы при запуске с экрана «Домой» лендинг даже не мелькнул.
@@ -58,120 +58,80 @@
 <div id="landing">
   <header class="l-nav" id="l-nav">
     <div class="l-nav-in">
-      <a class="brand" href="./"><img src="icons/icon-v83-192.png" alt="" width="28" height="28"><span>Свиток</span></a>
-      <nav class="l-links"><a href="#features">Возможности</a><a href="#install">Установка</a><a href="#faq">Вопросы</a><a href="./?pwa=1#support">Поддержать</a></nav>
-      <a class="btn btn-small btn-line" href="#install">Как начать</a>
+      <a class="brand" href="./" aria-label="Свиток — главная"><img src="icons/icon-v83-192.png" alt="" width="34" height="34"><span>Свиток</span></a>
+      <nav class="l-links" aria-label="Навигация по сайту"><a href="#features">Возможности</a><a href="#install">Установка</a><a href="#faq">Вопросы</a><a href="./?pwa=1#support">Поддержать</a></nav>
+      <a class="l-nav-install" href="#install">Установить</a>
+      <a class="btn btn-small btn-primary" href="#app">Открыть <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
     </div>
   </header>
 
-  <section class="hero">
-    <picture class="hero-art">
-      <source media="(max-width: 760px)" srcset="img/christ-rembrandt-sm.jpg">
-      <img src="img/christ-rembrandt.jpg" alt="Рембрандт. Голова Христа" width="1125" height="1400" fetchpriority="high">
-    </picture>
-    <div class="hero-shade"></div>
-    <div class="hero-in">
-      <p class="eyebrow rv">Бесплатно навсегда · без рекламы</p>
-      <h1 class="rv">Библия, которую <em>хочется листать</em></h1>
-      <p class="lead rv">Стихи Писания в привычном формате ленты. Листаешь вверх — и на каждом экране слово о главном: надежда, мир, любовь, сила.</p>
-      <div class="hero-cta rv">
-        <a class="btn btn-primary btn-tg" href="https://t.me/svitok_bible_bot/app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.9-1.6Z" fill="currentColor" stroke="none"/></svg>Открыть в Telegram</a>
-        <a class="btn btn-line" href="#app">Попробовать в браузере</a>
+  <section class="hero l-new-hero" aria-labelledby="landing-title">
+    <div class="hero-in l-hero-grid">
+      <div class="l-hero-copy">
+        <p class="eyebrow"><span class="l-eyebrow-dot"></span> Бесплатная Библия без рекламы</p>
+        <h1 id="landing-title">Библия, которую <em>хочется листать.</em></h1>
+        <p class="lead">Откройте Писание в привычном формате. Один стих, одна мысль, немного тишины — каждый день.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#app">Открыть Свиток <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+          <a class="btn btn-line btn-tg" href="https://t.me/svitok_bible_bot/app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.6Z" fill="currentColor" stroke="none"/></svg> В Telegram</a>
+        </div>
+        <a class="l-install-inline" href="#install">Установить на iPhone или Android <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+        <ul class="hero-meta"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Синодальный перевод</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Без регистрации</li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Офлайн</li></ul>
       </div>
-      <ul class="hero-meta rv">
-        <li>Синодальный перевод</li><li>Офлайн без интернета</li><li>Без обязательной регистрации</li>
-      </ul>
+      <div class="l-hero-stage">
+        <picture class="l-stage-art"><source media="(max-width:760px)" srcset="img/christ-rembrandt-sm.jpg"><img src="img/christ-rembrandt.jpg" alt="" width="1125" height="1400" fetchpriority="high"></picture>
+        <div class="l-stage-shade"></div>
+        <span class="l-stage-caption">Лента стихов · превью</span>
+        <div class="l-device" aria-label="Демонстрация ленты стихов">
+  <div class="phone"><div class="phone-island"></div><div class="phone-screen">
+    <div class="l-mini-brand"><img src="icons/icon-v83-192.png" alt="" width="17" height="17">Свиток</div>
+    <div class="mini-chips"><span class="on">Для тебя</span><span>Надежда</span><span>Мир</span></div>
+    <div class="mini-feed"><div class="mini-card cur" aria-hidden="false"><img class="art ok" src="img/art/rembrandt-head.jpg" alt="" fetchpriority="high"><p>Все могу в укрепляющем меня Иисусе Христе.</p><small>Филиппийцам 4:13</small></div><div class="mini-card" aria-hidden="true"><img class="art ok" src="img/art/aivazovsky-water.jpg" alt="" loading="lazy"><p>Слово Твое — светильник ноге моей и свет стезе моей.</p><small>Псалтирь 118:105</small></div><div class="mini-card" aria-hidden="true"><img class="art ok" src="img/art/levitan-bells.jpg" alt="" loading="lazy"><p>Сей день сотворил Господь: возрадуемся и возвеселимся в оный!</p><small>Псалтирь 117:24</small></div><div class="mini-card" aria-hidden="true"><img class="art ok" src="img/art/plockhorst-shepherd.jpg" alt="" loading="lazy"><p>Мужайтесь, и да укрепляется сердце ваше, все надеющиеся на Господа!</p><small>Псалтирь 30:25</small></div></div>
+    <div class="mini-actions" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.5c0-5-6.1-6-8.8-1.8C9.3 2.5 3.2 3.5 3.2 8.5c0 4 4.4 7.4 8.8 11 4.4-3.6 8.8-7 8.8-11Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a7.8 7.8 0 0 1-7.8 7.8H8.6L4 22l1.2-4.3A7.8 7.8 0 1 1 20.5 11.8z"/><path d="M9 12h.1m3 0h.1m3 0h.1" stroke-width="2.5"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg></div>
+    <div class="mini-tabbar" aria-hidden="true"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="m10 9 5 3-5 3z"/></svg><small>Главная</small></span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5zM12 6v13.5"/></svg><small>Библия</small></span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a7.8 7.8 0 0 1-7.8 7.8H8.6L4 22l1.2-4.3A7.8 7.8 0 1 1 20.5 11.8z"/><path d="M9 12h.1m3 0h.1m3 0h.1" stroke-width="2.5"/></svg><small>Чаты</small></span><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg><small>Профиль</small></span></div>
+  </div></div>
+  <div class="l-demo-controls" aria-label="Управление демонстрацией">
+    <button type="button" data-demo-prev aria-label="Предыдущий стих"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    <span class="l-demo-position" aria-live="polite">1 / 4</span>
+    <button type="button" data-demo-next aria-label="Следующий стих"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+</div>
+        <div class="l-stage-note"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><div><b>Слово дня</b><small>Начните утро с Писания</small></div></div>
+        <p class="art-credit">Рембрандт · «Голова Христа»</p>
+      </div>
     </div>
-    <p class="art-credit">Рембрандт ван Рейн. «Голова Христа», ок. 1648</p>
   </section>
 
   <main class="l-main">
-    <section class="showcase">
-      <div class="hero-visual rv" aria-hidden="true">
-        <div class="phone">
-          <div class="phone-island"></div>
-          <div class="phone-screen">
-            <div class="mini-chips"><span class="on">Для тебя</span><span>Надежда</span><span>Сила</span><span>Мир</span></div>
-            <div class="mini-feed">
-              <div class="mini-card" style="--g1:#2a2150;--g2:#7a4d8f"><p>Все могу в укрепляющем меня Иисусе Христе.</p><small>Филиппийцам 4:13</small></div>
-              <div class="mini-card" style="--g1:#0f2f3a;--g2:#2f7a7a"><p>Слово Твое — светильник ноге моей и свет стезе моей.</p><small>Псалтирь 118:105</small></div>
-              <div class="mini-card" style="--g1:#3a1f14;--g2:#a8683a"><p>Сей день сотворил Господь: возрадуемся и возвеселимся в оный!</p><small>Псалтирь 117:24</small></div>
-              <div class="mini-card" style="--g1:#13243d;--g2:#46699a"><p>Мужайтесь, и да укрепляется сердце ваше, все надеющиеся на Господа!</p><small>Псалтирь 30:25</small></div>
-            </div>
-            <div class="mini-actions"><i></i><i></i><i></i><i></i></div>
-            <div class="mini-tabbar"><i></i><i></i><i></i><i></i><i></i></div>
-          </div>
-        </div>
-        <div class="float-card fc1">Сохранено в избранное</div>
-        <div class="float-card fc2"><b>Стих дня</b> · Псалтирь 22:1</div>
-        <div class="float-card fc3">Отправлено другу</div>
-      </div>
-      <div class="stats">
-        <div class="rv"><b>31 000+</b><span>стихов</span></div>
-        <div class="rv"><b>66</b><span>книг Библии</span></div>
-        <div class="rv"><b>12</b><span>тем для души</span></div>
-        <div class="rv"><b>0 ₽</b><span>навсегда</span></div>
-      </div>
+    <section class="l-facts" aria-label="Свиток в цифрах">
+      <div><b>66</b><span>книг Библии</span></div><div><b>31 000+</b><span>стихов Писания</span></div><div><b>12</b><span>тем для души</span></div><div><b>0 ₽</b><span>без подписки</span></div>
     </section>
-
-    <section class="features" id="features">
-      <div class="sec-head rv">
-        <span class="kicker">Возможности</span>
-        <h2>Всё, что нужно, и ничего лишнего</h2>
-        <p>Простое приложение, чтобы каждый день находить слово, которое отзывается.</p>
-      </div>
-
-      <article class="art-gallery rv">
-        <div class="art-strip">
-          <figure><img src="img/art/rembrandt-prodigal.jpg" alt="Рембрандт. Возвращение блудного сына" loading="lazy"><figcaption>Рембрандт</figcaption></figure>
-          <figure><img src="img/art/aivazovsky-water.jpg" alt="Айвазовский. Хождение по водам" loading="lazy"><figcaption>Айвазовский</figcaption></figure>
-          <figure><img src="img/art/levitan-bells.jpg" alt="Левитан. Вечерний звон" loading="lazy"><figcaption>Левитан</figcaption></figure>
-          <figure><img src="img/art/kramskoi-desert.jpg" alt="Крамской. Христос в пустыне" loading="lazy"><figcaption>Крамской</figcaption></figure>
-          <figure><img src="img/art/friedrich-wanderer.jpg" alt="Фридрих. Странник над морем тумана" loading="lazy"><figcaption>Фридрих</figcaption></figure>
-          <figure><img src="img/art/millet-angelus.jpg" alt="Милле. Анжелюс" loading="lazy"><figcaption>Милле</figcaption></figure>
-        </div>
-        <div class="gallery-caption">
-          <h3>Картины великих мастеров</h3>
-          <p>Полотна Рембрандта, Айвазовского, Левитана, Поленова, Крамского, Нестерова, Фридриха и других художников — все в общественном достоянии. Картина подбирается к теме стиха, а на открытом стихе медленно приближается.</p>
-        </div>
-      </article>
-
-      <div class="f-list">
-        <article class="rv"><div class="t-ico"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M12 8v8M9.5 10.5L12 8l2.5 2.5"/></svg></div>
-          <h3>Лента стихов</h3><p>Листаете, как привычную ленту — только вместо шума слово Божие.</p></article>
-        <article class="rv"><div class="t-ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></div>
-          <h3>Подбирается под вас</h3><p>Ставьте «нравится» — лента чаще покажет то, что откликается. Всё считается на телефоне.</p></article>
-        <article class="rv"><div class="t-ico"><svg viewBox="0 0 24 24"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/></svg></div>
-          <h3>Вся Библия</h3><p>66 книг. Из любого стиха — сразу в главу, чтобы прочитать в контексте.</p></article>
-        <article class="rv"><div class="t-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M7 11H6v10h12V11h-1"/></svg></div>
-          <h3>Картинка для сторис</h3><p>Красивая карточка со стихом на фоне картины — в один тап.</p></article>
-        <article class="f-wide rv">
-          <h3>12 тем для любого состояния</h3>
-          <p class="topic-line">Надежда · При тревоге · Мир и покой · Любовь · Сила · Утешение · Вера · Благодарность · Мудрость · Прощение · Молитва · Слова Христа</p>
+    <section class="features l-features" id="features">
+      <div class="sec-head"><span class="kicker">Возможности</span><h2>Писание ближе.<br>Каждый день.</h2><p>Читайте в своём темпе, сохраняйте то, что отозвалось, и делитесь словом с близкими.</p></div>
+      <div class="l-bento">
+        <article class="l-feature l-feature-art">
+          <div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div><h3>Лента, в которой есть смысл</h3><p>Стихи на фоне картин великих мастеров. Выбирайте темы, сохраняйте любимые места и возвращайтесь к ним.</p></div>
+          <div class="l-art-preview" aria-hidden="true"><div class="l-verse-preview"><img src="img/art/rembrandt-prodigal.jpg" alt="" loading="lazy"><span>Любовь</span><p>Бог есть любовь.</p><small>1 Иоанна 4:8</small></div><div class="l-verse-preview"><img src="img/art/aivazovsky-water.jpg" alt="" loading="lazy"><span>Мир</span><p>Мир оставляю вам, мир Мой даю вам.</p><small>Иоанна 14:27</small></div><div class="l-verse-preview"><img src="img/art/levitan-bells.jpg" alt="" loading="lazy"><span>Надежда</span><p>Господь — Пастырь мой; я ни в чём не буду нуждаться.</p><small>Псалтирь 22:1</small></div></div>
         </article>
-        <article class="f-wide f-friends rv">
-          <div>
-            <h3>Делитесь с друзьями</h3>
-            <p>Добавляйте друзей по нику или ссылке и отправляйте стихи прямо в приложении — с парой слов от себя.</p>
-          </div>
-          <div class="msg-mock">
-            <div class="msg-from"><span class="msg-ava"></span><b>Друг</b><small>только что</small></div>
-            <div class="msg-note">Подумал о тебе сегодня</div>
-            <p>Не бойся, ибо Я с тобою; не смущайся, ибо Я Бог твой…</p>
-            <small class="msg-ref">Исаия 41:10</small>
-          </div>
-        </article>
+        <article class="l-feature l-feature-reading"><div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/></svg></div><h3>Время для Бога</h3><p>Дневная цель, серия чтения и личный рекорд. Выбирайте день в календаре и следите за своим прогрессом.</p></div><div class="l-streak-preview" aria-hidden="true"><div class="l-preview-title"><b>Серия чтения</b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/></svg></div><div class="l-preview-stats"><div><strong>7</strong><small>дней подряд</small></div><div><strong>12</strong><small>личный рекорд</small></div></div><div class="l-preview-calendar"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span><i class="">9</i><i class="">10</i><i class="">11</i><i class="done">12</i><i class="done">13</i><i class="done">14</i><i class="done">15</i><i class="done">16</i><i class="done">17</i><i class="done">18</i><i class="">19</i><i class="">20</i><i class="">21</i><i class="">22</i></div><div class="l-preview-progress"><span>Цель сегодня</span><b>10 / 10</b></div><div class="l-preview-bar"></div></div></article>
+        <article class="l-feature l-feature-bible"><div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5zM12 6v13.5"/></svg></div><h3>Вся Библия под рукой</h3><p>66 книг Синодального перевода, поиск, переходы по главам и чтение офлайн после скачивания.</p></div><div class="l-reader-preview" aria-hidden="true"><div class="l-preview-title"><span>‹</span><b>От Иоанна · 14</b><span>⋯</span></div><div><sup>27</sup> Мир оставляю вам, мир Мой даю вам; не так, как мир даёт, Я даю вам.</div><div class="l-highlight"><sup>28</sup> Вы слышали, что Я сказал вам: иду от вас и приду к вам.</div><div class="l-reader-foot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.5c0-5-6.1-6-8.8-1.8C9.3 2.5 3.2 3.5 3.2 8.5c0 4 4.4 7.4 8.8 11 4.4-3.6 8.8-7 8.8-11Z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg></div></div></article>
+        <article class="l-feature l-feature-social"><div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a7.8 7.8 0 0 1-7.8 7.8H8.6L4 22l1.2-4.3A7.8 7.8 0 1 1 20.5 11.8z"/><path d="M9 12h.1m3 0h.1m3 0h.1" stroke-width="2.5"/></svg></div><h3>Вместе ближе</h3><p>Друзья, личные и групповые чаты, мысли под стихами и публикации. Делитесь тем, что важно.</p></div><div class="l-social-preview" aria-hidden="true"><div class="l-social-person"><span class="l-social-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg></span><div><b>Друг</b><small>Личный чат</small></div></div><div class="l-message">Подумал о тебе сегодня</div><div class="l-message-verse"><img src="img/art/kramskoi-desert.jpg" alt="" loading="lazy"><div>Не бойся, ибо Я с тобою…<small>Исаия 41:10</small></div></div></div></article>
+        <article class="l-feature l-feature-plan"><div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></div><h3>Слово дня и планы</h3><p>Утренний стих, напоминания и планы чтения. Пропущенные дни можно наверстать в любое время.</p></div><div class="l-plan-preview" aria-hidden="true"><div class="l-preview-title"><b>Евангелие от Иоанна</b><span>3 / 21</span></div><div class="l-plan-days"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> День 1</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> День 2</span><span class="missed">· День 3</span><span class="today">День 4 · сегодня</span></div></div></article>
+        <article class="l-feature l-feature-share"><div class="l-feature-copy"><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg></div><h3>Слово, которым можно делиться</h3><p>Отправляйте стихи друзьям или сохраняйте красивые карточки для историй.</p></div><div class="l-share-topics"><span>Надежда</span><span>Мир и покой</span><span>Вера</span><span>Любовь</span><span>Мудрость</span><span>Благодарность</span><span>Молитва</span><span>Слова Христа</span></div></article>
       </div>
+      <p class="l-preview-disclaimer">Иллюстративные превью интерфейса · картины из общественного достояния</p>
     </section>
 
     <section class="install" id="install">
       <div class="sec-head rv">
         <span class="kicker">Как начать</span>
-        <h2>Откройте в Telegram за 5 секунд</h2>
-        <p>Самый простой способ — мини-приложение в Telegram: ничего устанавливать не нужно, вход автоматический, а «Слово дня» бот может присылать каждое утро.</p>
+        <h2>Свиток всегда рядом.</h2>
+        <p>Выберите удобный способ: браузер, Telegram или иконка на домашнем экране.</p>
       </div>
 
-      <div class="tg-start rv">
+      <div class="l-start-options"><article><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18Z"/></svg></div><h3>В браузере</h3><p>Открывайте на любом устройстве. Без установки.</p><a class="btn btn-primary" href="#app">Открыть Свиток <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article><article><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.6Z" fill="currentColor" stroke="none"/></svg></div><h3>В Telegram</h3><p>Мини-приложение и напоминания от бота.</p><a class="btn btn-line btn-tg" href="https://t.me/svitok_bible_bot/app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.6Z" fill="currentColor" stroke="none"/></svg> Открыть в Telegram</a></article><article><div class="l-feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10 17h4"/></svg></div><h3>На телефоне</h3><p>Как приложение с иконкой на экране «Домой».</p><a class="btn btn-line" href="#install-device">Как установить <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article></div>
+      <details class="l-install-details"><summary>Как открыть в Telegram</summary>
+      <div class="tg-start">
         <div class="tg-start-cta">
           <a class="btn btn-primary btn-tg" href="https://t.me/svitok_bible_bot/app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.9-1.6Z" fill="currentColor" stroke="none"/></svg>Открыть в Telegram</a>
           <span class="tg-handle">или найдите в поиске Telegram <b>@svitok_bible_bot</b></span>
@@ -179,22 +139,23 @@
         <ol class="tg-steps">
           <li><span class="step-n">01</span><div><b>Нажмите «Открыть в Telegram»</b><small>Откроется бот «Свиток».</small></div></li>
           <li><span class="step-n">02</span><div><b>Нажмите «Открыть»</b><small>Приложение запустится прямо в Telegram — вы сразу войдёте, без паролей.</small></div></li>
-          <li><span class="step-n">03</span><div><b>Включите «Слово дня»</b><small>«Ещё» → «Напоминание» — бот будет присылать стих в удобное время.</small></div></li>
+          <li><span class="step-n">03</span><div><b>Включите «Слово дня»</b><small>«Профиль» → «Настройки» → «Напоминание „Слово дня“» — бот будет присылать стих в удобное время.</small></div></li>
         </ol>
       </div>
 
-      <div class="alt-head rv">
+      </details>
+      <div class="alt-head" id="install-device">
         <h3>Нет Telegram? Установите как приложение</h3>
         <p>Без App Store: появится иконка на экране «Домой», «Свиток» будет открываться на весь экран и работать без интернета.</p>
       </div>
 
-      <div class="os-tabs rv" role="tablist">
-        <button class="on" data-os="ios" role="tab">iPhone</button>
-        <button data-os="android" role="tab">Android</button>
-        <button data-os="desktop" role="tab">Компьютер</button>
+      <div class="os-tabs" role="tablist" aria-label="Устройство для установки">
+        <button class="on" id="os-ios" data-os="ios" role="tab" aria-selected="true" aria-controls="pane-ios">iPhone</button>
+        <button id="os-android" data-os="android" role="tab" aria-selected="false" aria-controls="pane-android" tabindex="-1">Android</button>
+        <button id="os-desktop" data-os="desktop" role="tab" aria-selected="false" aria-controls="pane-desktop" tabindex="-1">Компьютер</button>
       </div>
 
-      <div class="os-pane on" data-pane="ios">
+      <div class="os-pane on" data-pane="ios" id="pane-ios" role="tabpanel" aria-labelledby="os-ios">
         <div class="notice" id="ios-notice" hidden></div>
         <ol class="steps">
           <li class="rv">
@@ -245,7 +206,7 @@
         </ol>
       </div>
 
-      <div class="os-pane" data-pane="android">
+      <div class="os-pane" data-pane="android" id="pane-android" role="tabpanel" aria-labelledby="os-android" hidden>
         <div class="android-cta"><button class="btn btn-primary" id="android-install" hidden>Установить приложение</button></div>
         <ol class="steps">
           <li class="rv"><div class="step-n">01</div><div class="step-body"><h3>Откройте страницу в Chrome</h3><p>Или в Яндекс Браузере, Samsung Internet.</p></div></li>
@@ -254,7 +215,7 @@
         </ol>
       </div>
 
-      <div class="os-pane" data-pane="desktop">
+      <div class="os-pane" data-pane="desktop" id="pane-desktop" role="tabpanel" aria-labelledby="os-desktop" hidden>
         <div class="qr-wrap">
           <div id="qr" class="qr"></div>
           <div>
@@ -276,18 +237,18 @@
         <details class="rv"><summary>Это правда бесплатно?</summary><p>Да, навсегда. Без рекламы, подписок и платных функций. Слово Божие не должно стоить денег.</p></details>
         <details class="rv"><summary>Почему не в App Store?</summary><p>Публикация в App Store платная и сложная. Поэтому «Свиток» открывается в Telegram как мини-приложение, а без Telegram ставится на экран «Домой» как обычное приложение: иконка, запуск на весь экран, работа без интернета.</p></details>
         <details class="rv"><summary>Какой перевод?</summary><p>Синодальный перевод, канонические книги Ветхого и Нового Завета. Текст находится в общественном достоянии.</p></details>
-        <details class="rv"><summary>Работает без интернета?</summary><p>Да. После первого запуска лента и вся Библия сохраняются на телефоне.</p></details>
-        <details class="rv"><summary>Нужна ли регистрация?</summary><p>Нет. Лента, Библия и избранное работают без входа. Аккаунт нужен только чтобы добавлять друзей и отправлять им стихи — войти можно через Telegram.</p></details>
-        <details class="rv"><summary>Какие данные вы храните?</summary><p>Без входа — никаких: лайки, избранное и место чтения остаются на вашем телефоне. Если вы вошли, на сервере хранятся только имя, ник, фото профиля (если загрузите), список друзей и стихи, которые вы отправили или получили. Обсуждения под стихами видны всем, кто открыл приложение, поэтому не пишите там личного. Рекламы и аналитики нет.</p></details>
+        <details class="rv"><summary>Работает без интернета?</summary><p>Да. Лента и уже открытые главы кэшируются. В настройках можно скачать всю Библию для чтения без интернета.</p></details>
+        <details class="rv"><summary>Нужна ли регистрация?</summary><p>Нет. Лента, Библия, избранное и личный прогресс доступны без входа. Аккаунт нужен для общения, публикаций и синхронизации между устройствами.</p></details>
+        <details class="rv"><summary>Какие данные вы храните?</summary><p>Без входа данные чтения сохраняются на устройстве. При входе профиль, прогресс, сохранённые стихи, сообщения и публикации хранятся на сервере для работы аккаунта и синхронизации. Обсуждения под стихами публичны; личный календарь чтения доступен владельцу.</p></details>
       </div>
     </section>
 
     <section class="final rv">
-      <h2>Начните день со Слова</h2>
+      <img class="l-final-icon" src="icons/icon-v83-192.png" alt="" width="72" height="72" loading="lazy"><h2>Начните день со Слова.</h2>
       <p>Один стих утром может задать тон всему дню.</p>
       <div class="hero-cta">
         <a class="btn btn-primary btn-tg" href="https://t.me/svitok_bible_bot/app"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 4.2 2.9 11.4c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.2-15.2c.3-1.3-.5-1.9-1.9-1.6Z" fill="currentColor" stroke="none"/></svg>Открыть в Telegram</a>
-        <a class="btn btn-line" href="#install">Другие способы</a>
+        <a class="btn btn-line" href="#app">Открыть в браузере <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
       </div>
     </section>
   </main>
@@ -363,6 +324,6 @@
 <script src="reminders.js" defer></script>
 <script src="comments.js" defer></script>
 <script src="support.js" defer></script>
-<script src="app.js?v=82" defer></script>
+<script src="app.js?v=89" defer></script>
 </body>
 </html>

@@ -1348,20 +1348,23 @@ function startLanding() {
   if (landingStarted) return;
   landingStarted = true;
 
-  // анимация телефона
-  const cards = $$('.mini-card');
-  ['rembrandt-head', 'aivazovsky-water', 'levitan-bells', 'plockhorst-shepherd'].forEach((id, k) => {
-    cards[k]?.insertAdjacentHTML('afterbegin', `<img class="art ok" src="img/art/${id}.jpg" alt="" loading="lazy">`);
-  });
+  // Превью ленты управляется вручную: без неожиданной смены стиха.
+  const cards = $$('#landing .mini-card');
   let i = 0;
-  cards[0].classList.add('cur');
-  setInterval(() => {
-    const cur = cards[i], nxt = cards[(i + 1) % cards.length];
-    cards.forEach((c) => { if (c !== cur && c !== nxt) { c.style.transition = 'none'; c.classList.remove('cur', 'prev'); void c.offsetWidth; c.style.transition = ''; } });
-    cur.classList.remove('cur'); cur.classList.add('prev');
-    nxt.classList.remove('prev'); nxt.classList.add('cur');
-    i = (i + 1) % cards.length;
-  }, 3200);
+  function showDemo(index) {
+    if (!cards.length) return;
+    i = (index + cards.length) % cards.length;
+    cards.forEach((card, k) => {
+      card.classList.toggle('cur', k === i);
+      card.classList.remove('prev');
+      card.setAttribute('aria-hidden', String(k !== i));
+    });
+    const pos = $('.l-demo-position');
+    if (pos) pos.textContent = (i + 1) + ' / ' + cards.length;
+  }
+  $('[data-demo-prev]')?.addEventListener('click', () => showDemo(i - 1));
+  $('[data-demo-next]')?.addEventListener('click', () => showDemo(i + 1));
+  showDemo(0);
 
   // звёздное небо под размер экрана
   const stars = $('#l-stars');
@@ -1392,11 +1395,18 @@ function startLanding() {
 
   // вкладки платформ
   const setOS = (os) => {
-    $$('.os-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.os === os));
-    $$('.os-pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === os));
+    $('.os-tabs button').forEach((b) => { const on = b.dataset.os === os; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    $('.os-pane').forEach((p) => { const on = p.dataset.pane === os; p.classList.toggle('on', on); p.hidden = !on; });
     if (os === 'desktop') drawQR();
   };
   $('.os-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-os]'); if (b) setOS(b.dataset.os); });
+  $('.os-tabs').addEventListener('keydown', (e) => {
+    const buttons = $('.os-tabs button'), i = buttons.indexOf(e.target);
+    if (i < 0 || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    setOS(buttons[next].dataset.os); buttons[next].focus();
+  });
   setOS(IS_IOS ? 'ios' : IS_ANDROID ? 'android' : 'desktop');
 
 
