@@ -221,6 +221,7 @@ const Social = (() => {
     S.weights = st.weights || {};
     S.last = st.last || null;
     if (typeof Goal !== 'undefined' && Goal.reload) Goal.reload();
+    if ($('[data-view=profile]').classList.contains('on')) refreshReadingCard();
     if ($('[data-view=saved]').classList.contains('on') && typeof renderSaved === 'function') renderSaved();
     if ($('[data-view=bible]').classList.contains('on') && bibleRoute.view === 'books' && !$('#bsearch')?.value) renderBooks();
   }
@@ -231,7 +232,6 @@ const Social = (() => {
     dirty = false;
     (rawSet || store.set)('syncAt', data.updated_at);
     (rawSet || store.set)('syncUser', me.id);
-    if ($('[data-view=profile]').classList.contains('on')) { const n = $('.sync-note'); if (n) n.textContent = '✓ Прогресс сохранён в аккаунте'; }
   }
   async function pull() {
     if (!me) return;
@@ -269,13 +269,13 @@ const Social = (() => {
 
   /* ---------------- экран «Друзья» ---------------- */
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
-  let readingExpanded = false;
+  let readingExpanded = false, readingSelected = null;
   function statsHTML() {
     const g = Goal.stats(), pct = Math.min(100, Math.round(g.n / g.goal * 100));
     return `<section class="reading-card${readingExpanded ? ' calendar-open' : ''}" aria-label="Серия чтения">
       <div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div><button class="reading-settings" data-f="reading-calendar" aria-controls="reading-calendar-panel" aria-expanded="${readingExpanded}" aria-label="${readingExpanded ? 'Свернуть календарь' : 'Показать календарь'}">${I.next}</button></div>
       <div class="reading-summary"><div><b>${g.streak}</b><span>дней подряд</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>
-      <div class="reading-calendar-panel" id="reading-calendar-panel" aria-hidden="${!readingExpanded}"><div class="reading-calendar-inner">${Goal.calendarHTML()}</div></div>
+      <div class="reading-calendar-panel" id="reading-calendar-panel" aria-hidden="${!readingExpanded}"><div class="reading-calendar-inner">${Goal.calendarHTML(readingSelected)}</div></div>
       <button class="reading-today" data-f="goal" aria-label="Цель сегодня: ${Math.min(g.n, g.goal)} из ${g.goal} стихов. Посмотреть и изменить цель"><span><span>Цель сегодня</span><span class="reading-today-value"><b>${Math.min(g.n, g.goal)} / ${g.goal}</b>${I.next}</span></span><i class="pbar"><i style="width:${pct}%"></i></i></button>
     </section>`;
   }
@@ -287,6 +287,14 @@ const Social = (() => {
     button.setAttribute('aria-expanded', String(readingExpanded));
     button.setAttribute('aria-label', readingExpanded ? 'Свернуть календарь' : 'Показать календарь');
     panel.setAttribute('aria-hidden', String(!readingExpanded));
+  }
+  function selectReadingDay(button) {
+    const key = button.dataset.date;
+    const panel = button.closest('.reading-calendar-inner');
+    if (!panel || button.disabled || !Goal.dayDetails(key)) return;
+    readingSelected = key;
+    panel.innerHTML = Goal.calendarHTML(readingSelected);
+    panel.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
   function refreshReadingCard() {
     const card = $('.reading-card', el());
@@ -314,7 +322,6 @@ const Social = (() => {
         <button class="profile-edit-small" data-f="edit" aria-label="Изменить профиль">${ICON.edit}</button>
       </div>
       ${statsHTML()}
-      <p class="sync-note">✓ Прогресс сохраняется в аккаунте</p>
       ${libraryHTML(true)}
       <section class="profile-posts"><div class="profile-posts-heading"><h2>Публикации</h2><button data-author-posts="${esc(me.id)}">Все ${I.next}</button></div><div id="profile-post-preview" aria-live="polite"><p class="profile-post-empty">Загружаем публикации…</p></div></section>
       ${typeof Comments !== 'undefined' ? `<div class="cm-notices">${Comments.profileHTML()}</div>` : ''}
@@ -754,6 +761,7 @@ const Social = (() => {
     else if (f === 'public-chat') { const id = b.dataset.id; publicProfile = null; friendsPage = null; profileHistory.length = 0; openTab('chats'); Chats.createDirect(id); }
     else if (f === 'login-tg') loginTelegram();
     else if (f === 'reading-calendar') toggleReadingCalendar(b);
+    else if (f === 'reading-day') selectReadingDay(b);
     else if (f === 'goal') { if (typeof Goal !== 'undefined') Goal.openSheet(); }
     else if (f === 'saved') { savedTab = 'saved'; openTab('saved'); }
     else if (f === 'liked') { savedTab = 'liked'; openTab('saved'); }

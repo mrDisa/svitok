@@ -83,3 +83,23 @@ test('пропущенные дни не исчезают при чтении с
   assert.deepEqual(opened,[[42,2]]);
   assert.deepEqual(data.get('plans').john21.done,[0,2]);
 });
+
+test('календарь хранит известное число стихов, показывает серию выбранного дня и не выдумывает старые данные', () => {
+  const d = new Date(), key = n => { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return [t.getFullYear(),t.getMonth()+1,t.getDate()].join('-'); };
+  const data = new Map([['goal',5],['streak',{last:key(-1),count:2}]]);
+  const goal = goalSession(data);
+  assert.equal(goal.dayDetails(key(-1)).series,2);
+  assert.equal(goal.dayDetails(key(-1)).n,null);
+  goal.count('a'); goal.count('b');
+  assert.equal(goal.dayDetails(key(0)).n,2);
+  assert.equal(goal.dayDetails(key(0)).done,false);
+  for (const v of ['c','d','e']) goal.count(v);
+  assert.equal(goal.dayDetails(key(0)).series,3);
+  assert.equal(goal.dayDetails(key(0)).goal,5);
+  assert.equal(goalSession(data).dayDetails(key(0)).n,5);
+  assert.equal(goal.dayDetails(key(1)),null);
+  const html = goal.calendarHTML(key(-1));
+  assert.ok(html.includes('data-date="'+key(-1)+'" aria-pressed="true"'));
+  assert.match(html,/2 дня подряд на эту дату/);
+  assert.match(html,/Количество стихов не записано/);
+});

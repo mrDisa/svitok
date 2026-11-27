@@ -33,13 +33,28 @@ const Goal = (() => {
     const last = ordinal(s.last), count = Math.max(1, Math.min(36600, Math.floor(Number(s.count) || 0)));
     return Number.isFinite(last) ? Array.from({ length: count }, (_, i) => last - i) : [];
   }
+  // История прогресса хранится вместе с серией и синхронизируется через существующий user_state.
+  function mergeActivity(a, b) {
+    const merged = new Map();
+    for (const source of [a, b]) for (const [key, value] of Object.entries(source || {})) {
+      const n = ordinal(key);
+      if (!Number.isFinite(n) || !value || !Number.isFinite(value.n) || value.n < 0) continue;
+      const prev = merged.get(n);
+      const next = { n: Math.floor(value.n), goal: Number.isFinite(value.goal) && value.goal > 0 ? value.goal : null, done: !!value.done, ts: Number(value.ts) || 0 };
+      if (!prev) merged.set(n, next);
+      else merged.set(n, { n: Math.max(prev.n, next.n), goal: next.goal != null && (prev.goal == null || next.ts >= prev.ts) ? next.goal : prev.goal, done: prev.done || next.done, ts: Math.max(prev.ts, next.ts) });
+    }
+    return Object.fromEntries([...merged].sort((a, b) => a[0] - b[0]).map(([n, value]) => [keyFromOrdinal(n), value]));
+  }
   function mergeStreak(a, b, extra = []) {
-    const all = [...new Set([...history(a), ...history(b), ...extra])].filter(Number.isFinite).sort((x, y) => x - y);
+    const activity = mergeActivity(a?.activity, b?.activity);
+    const recorded = Object.entries(activity).filter(([, value]) => value.done).map(([key]) => ordinal(key));
+    const all = [...new Set([...history(a), ...history(b), ...extra, ...recorded])].filter(Number.isFinite).sort((x, y) => x - y);
     const now = ordinal(today()), valid = all.filter(n => n <= now);
     let best = Math.max(0, Number(a?.best) || 0, Number(b?.best) || 0), run = 0, prev = -Infinity;
     for (const n of valid) { run = n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
     const last = valid.at(-1);
-    return { last: last === undefined ? '' : keyFromOrdinal(last), count: last === now || last === now - 1 ? run : 0, best, days: all.map(keyFromOrdinal) };
+    return { last: last === undefined ? '' : keyFromOrdinal(last), count: last === now || last === now - 1 ? run : 0, best, days: all.map(keyFromOrdinal), activity };
   }
 
   // настройки читаем при первом обращении: этот файл загружается раньше app.js
@@ -52,13 +67,27 @@ const Goal = (() => {
     streak = store.get('streak', { last: '', count: 0 });
   }
 
-  function updateStreak(completed = false) {
-    const next = mergeStreak(streak, null, completed ? [ordinal(today())] : []);
+  function updateStreak(completed = false, snapshot = day, target = goal) {
+    const n = ordinal(snapshot?.d), key = Number.isFinite(n) ? keyFromOrdinal(n) : '';
+    const old = key && streak.activity?.[key];
+    let added = null;
+    if (key && (snapshot.n > 0 || completed || old)) {
+      const next = { n: Math.max(old?.n || 0, Number(snapshot.n) || 0), goal: target ?? old?.goal ?? null, done: !!(old?.done || completed) };
+      if (!old || old.n !== next.n || old.goal !== next.goal || old.done !== next.done) {
+        added = { activity: { [key]: { ...next, ts: Date.now() } } };
+      }
+    }
+    const next = mergeStreak(streak, added, completed && key ? [n] : []);
     if (JSON.stringify(next) !== JSON.stringify(streak)) { streak = next; store.set('streak', streak); }
   }
   function fresh() {
     load();
-    if (day.d !== today()) { day = { d: today(), n: 0, done: false }; store.set('day', day); }
+    if (day.d !== today()) {
+      // У старой сохранённой записи точная цель могла отсутствовать.
+      if (day.d) updateStreak(day.done, day, null);
+      day = { d: today(), n: 0, done: false };
+      store.set('day', day);
+    }
     updateStreak(day.done);
   }
   const option = (n) => OPTIONS.find((o) => o.n === n) || OPTIONS[1];
@@ -98,6 +127,7 @@ const Goal = (() => {
       celebrate();
     }
     store.set('day', day);
+    updateStreak(day.done);
     renderRing();
   }
 
@@ -146,22 +176,48 @@ const Goal = (() => {
   }
 
   function stats() { fresh(); return { n: day.n, goal, streak: streak.count, best: streak.best, done: day.done }; }
-  function calendarHTML() {
+  function dayDetails(key) {
+    fresh();
+    const now = ordinal(today()), n = ordinal(key);
+    if (!Number.isFinite(n) || n > now) return null;
+    const date = keyFromOrdinal(n), completed = new Set(history(streak)), isDone = completed.has(n);
+    const recorded = streak.activity?.[date];
+    let first = n, last = n;
+    if (isDone) {
+      while (completed.has(first - 1)) first--;
+      while (last < now && completed.has(last + 1)) last++;
+    }
+    return { date, ordinal: n, today: n === now, done: isDone,
+      n: n === now ? Math.max(day.n || 0, recorded?.n || 0) : recorded?.n ?? null,
+      goal: n === now ? goal : recorded?.goal ?? null,
+      series: isDone ? n - first + 1 : 0, first: isDone ? first : null, last: isDone ? last : null };
+  }
+  const shortDate = (n) => new Date(n * 864e5).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  function calendarHTML(selected) {
     fresh();
     const now = ordinal(today()), dow = (new Date(now * 864e5).getUTCDay() + 6) % 7;
     const start = now - dow - 21, completed = new Set(history(streak));
+    const requested = ordinal(selected);
+    const details = dayDetails(requested >= start && requested <= now ? keyFromOrdinal(requested) : today());
     const cells = Array.from({ length: 28 }, (_, i) => {
-      const n = start + i, date = new Date(n * 864e5);
-      const status = n > now ? 'ещё не наступил' : completed.has(n) ? 'цель выполнена' : 'нет отметки';
-      const label = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }) + ' — ' + status;
-      return '<span class="reading-cell' + (completed.has(n) && n <= now ? ' is-read' : '') + (n === now ? ' is-today' : '') + (n > now ? ' is-future' : '') + '" aria-label="' + label + '" title="' + label + '">' + date.getUTCDate() + '</span>';
+      const n = start + i, date = new Date(n * 864e5), key = keyFromOrdinal(n);
+      const partial = !completed.has(n) && (streak.activity?.[key]?.n > 0 || (n === now && day.n > 0));
+      const status = n > now ? 'ещё не наступил' : completed.has(n) ? 'цель выполнена' : partial ? 'есть прогресс' : 'нет отметки';
+      const label = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) + ' — ' + status;
+      const inSeries = details.done && n >= details.first && n <= details.last;
+      return '<button type="button" class="reading-cell' + (completed.has(n) && n <= now ? ' is-read' : '') + (partial ? ' has-activity' : '') + (n === now ? ' is-today' : '') + (n === details.ordinal ? ' is-selected' : '') + (inSeries ? ' is-series' : '') + (n > now ? ' is-future' : '') + '" data-f="reading-day" data-date="' + key + '" aria-pressed="' + (n === details.ordinal) + '" aria-label="' + label + '" title="' + label + '"' + (n > now ? ' disabled' : '') + '>' + date.getUTCDate() + '</button>';
     }).join('');
-    return '<div class="reading-calendar" role="group" aria-label="Последние четыре календарные недели"><div class="reading-weekdays">' + ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => '<span>' + d + '</span>').join('') + '</div><div class="reading-grid">' + cells + '</div></div>';
+    const dateLabel = new Date(details.ordinal * 864e5).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const dateTitle = details.today ? 'Сегодня, ' + shortDate(details.ordinal) : dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
+    const status = details.done ? 'Цель выполнена' : details.n > 0 ? 'Цель ещё не выполнена' : details.today ? 'Чтение ещё не начато' : 'Нет отметки о выполнении';
+    const count = details.n == null ? 'Количество стихов не записано' : details.goal == null ? versesWord(details.n) + ' прочитано' : details.n + ' / ' + details.goal + ' стихов';
+    const series = details.done ? '<div class="reading-detail-series"><b>' + daysWord(details.series) + ' подряд на эту дату</b><span>Серия: ' + shortDate(details.first) + (details.last !== details.first ? ' — ' + shortDate(details.last) : '') + '</span></div>' : '';
+    return '<div class="reading-calendar" role="group" aria-label="Последние четыре календарные недели"><div class="reading-weekdays">' + ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => '<span>' + d + '</span>').join('') + '</div><div class="reading-grid">' + cells + '</div><div class="reading-legend"><span><i class="legend-done"></i>Цель выполнена</span><span><i class="legend-partial"></i>Есть прогресс</span></div><div class="reading-day-detail" aria-live="polite"><div class="reading-detail-heading"><b>' + dateTitle + '</b><span class="' + (details.done ? 'is-complete' : '') + '">' + (details.done ? '✓ ' : '') + status + '</span></div><p>' + count + '</p>' + series + '</div></div>';
   }
   // после синхронизации данные в хранилище могли смениться — перечитываем
   function reload() { loaded = false; renderRing(); }
 
-  return { init, count, setGoal, openSheet, label, stats, reload, calendarHTML, mergeStreak, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
+  return { init, count, setGoal, openSheet, label, stats, reload, calendarHTML, dayDetails, mergeStreak, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
 })();
 
 /* ---------------- предложение подключить уведомления ---------------- */
