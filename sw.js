@@ -1,6 +1,6 @@
 /* Service Worker «Свитка»: офлайн-работа без сервера.
    При каждом обновлении сайта увеличивайте VERSION, чтобы телефоны получили новую версию. */
-const VERSION = 'svitok-v82';
+const VERSION = 'svitok-v83';
 const ART = 'svitok-art-v1'; // картины не меняются, кэш живёт между версиями
 const BIBLE = 'svitok-bible-v1'; // текст Библии не меняется, кэш живёт между версиями
 
@@ -26,9 +26,10 @@ const SHELL = [
   'data/feed.json',
   'data/books.json',
   'data/paintings.json',
-  'icons/icon-180.png',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
+  'icons/icon-v83-180.png',
+  'icons/icon-v83-192.png',
+  'icons/icon-v83-512.png',
+  'icons/icon-v83-maskable-512.png',
   'fonts/ptserif-400-cyrillic.woff2',
   'fonts/ptserif-400-latin.woff2',
   'fonts/ptserif-700-cyrillic.woff2',
@@ -150,8 +151,8 @@ self.addEventListener('push', (e) => {
   target.search = requested.search; target.hash = requested.hash;
   e.waitUntil(self.registration.showNotification(d.title || 'Свиток', {
     body: d.body || '',
-    icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
+    icon: 'icons/icon-v83-192.png',
+    badge: 'icons/icon-v83-192.png',
     tag: d.tag || 'daily',
     data: { url: target.href },
   }));

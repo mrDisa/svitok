@@ -153,7 +153,7 @@ const PushOnboarding = (() => {
         <div class="onb-hero onb-notification-icon" aria-hidden="true">${svg('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>')}</div>
         <h1 id="push-onboarding-title">Оставайтесь на связи</h1>
         <p>Узнавайте о сообщениях и стихах от друзей. Напомним о чтении, если цель или план ещё не выполнены.</p>
-        <div class="onb-notification-preview"><img src="icons/icon-192.png" width="40" height="40" alt=""><div><b>Свиток</b><span>Друг поделился с вами стихом</span></div></div>
+        <div class="onb-notification-preview"><img src="icons/icon-v83-192.png" width="40" height="40" alt=""><div><b>Свиток</b><span>Друг поделился с вами стихом</span></div></div>
         <p class="onb-notification-note">Типы уведомлений можно изменить в настройках.</p>
         <p class="onb-notification-status" data-push-status role="status">${esc(!st.ok ? st.why : error ? st.hint : '')}</p>
         <button class="onb-btn" data-push-onboarding="${action}">${label}</button>
@@ -208,7 +208,7 @@ const Onboarding = (() => {
 
   const STEPS = [
     () => `
-      <div class="onb-hero"><img src="icons/icon-192.png" alt="" width="84" height="84"></div>
+      <div class="onb-hero"><img src="icons/icon-v83-192.png" alt="" width="84" height="84"></div>
       <h1>Добро пожаловать в «Свиток»</h1>
       <p>Библия в формате ленты: каждый экран — один стих. Давайте за минуту настроим всё под вас.</p>
       <button class="onb-btn" data-next>Начать</button>
