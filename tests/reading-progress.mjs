@@ -54,3 +54,32 @@ test('возврат к уже просмотренной карточке ле�
   clock=6000;ctx.onCardActive(a);clock=9000;ctx.onCardActive(b);
   assert.equal(goal.stats().n,2);
 });
+
+test('история серии сохраняет рекорд и объединяет дни с другого устройства', () => {
+  const d = new Date(), key = n => { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return [t.getFullYear(),t.getMonth()+1,t.getDate()].join('-'); };
+  const data = new Map([['streak',{last:key(-2),count:4}]]);
+  const goal = goalSession(data);
+  assert.equal(goal.stats().streak,0);
+  assert.equal(goal.stats().best,4);
+  const merged = goal.mergeStreak({days:[key(-3),key(-2)],best:2},{days:[key(-1),key(0)],best:2});
+  assert.equal(merged.count,4);
+  assert.equal(merged.best,4);
+  assert.equal(merged.days.length,4);
+  assert.equal((goal.calendarHTML().match(/class="reading-cell/g)||[]).length,28);
+});
+test('пропущенные дни не исчезают при чтении следующих дней', () => {
+  const source = fs.readFileSync(new URL('../plans.js',import.meta.url),'utf8');
+  const now = new Date(), start = new Date(now.getFullYear(),now.getMonth(),now.getDate()-3,12).getTime();
+  const data = new Map([['plans',{john21:{started:start,done:[0,2]}}]]);
+  const root={innerHTML:'',scrollTop:0}; const opened=[];
+  const books=JSON.parse(fs.readFileSync(new URL('../data/books.json',import.meta.url),'utf8'));
+  const ctx=vm.createContext({store:{get:(k,d)=>data.get(k)??d,set:(k,v)=>data.set(k,v)},BOOKS:books,bibleEl:()=>root,bibleRoute:{},animateBibleRoute(){},esc:String,plural:()=>'',I:{back:'',next:''},$:()=>null,openChapter:(...a)=>opened.push(a),chLabel:()=>''});
+  vm.runInContext(source+'\nthis.plans=Plans;',ctx);
+  ctx.plans.renderPlan('john21');
+  assert.match(root.innerHTML,/Пропущенные дни · 1/);
+  assert.match(root.innerHTML,/Пропущен/);
+  assert.match(root.innerHTML,/Сегодня/);
+  ctx.plans.onClick({target:{closest:s=>s==='[data-plan-day]'?{dataset:{planId:'john21',planDay:'1'}}:null}});
+  assert.deepEqual(opened,[[42,2]]);
+  assert.deepEqual(data.get('plans').john21.done,[0,2]);
+});

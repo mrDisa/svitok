@@ -2,8 +2,8 @@
 
 /* ======================================================================
    Планы чтения Библии.
-   Темп свободный: «сегодня» — первый непрочитанный день плана, без привязки
-   к календарю, поэтому пропуск дня ничего не ломает. Прогресс — на телефоне.
+   Даты отсчитываются от локального дня начала плана. Пропущенные дни
+   остаются доступны; выполнение следующих дней не стирает прогресс.
    Использует общие помощники из app.js: $, $$, esc, store, toast, BOOKS,
    bibleEl, bibleRoute, openChapter, renderBooks, chLabel, plural, I.
    ====================================================================== */
@@ -47,13 +47,21 @@ const Plans = (() => {
     return groups.map((g) => (BOOKS[g.b].c === 1 ? BOOKS[g.b].s : `${BOOKS[g.b].s} ${g.from}${g.to > g.from ? '–' + g.to : ''}`)).join(', ');
   }
   const all = () => store.get('plans', {});
+  const localDay = (value) => { const date = new Date(value); return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5; };
   function progress(d) {
     const p = all()[d.id];
-    const done = new Set(p ? p.done : []);
+    const done = new Set((p?.done || []).filter(i => Number.isInteger(i) && i >= 0 && i < d.days));
+    const start = p ? localDay(p.started || Date.now()) : localDay(Date.now());
+    const elapsed = Math.max(0, localDay(Date.now()) - start);
+    const today = elapsed < d.days ? elapsed : -1;
+    const missed = new Set(p ? Array.from({ length: Math.min(elapsed, d.days) }, (_, i) => i).filter(i => !done.has(i)) : []);
     let next = 0;
-    while (done.has(next) && next < d.days) next++;
-    return { started: !!p, done, count: done.size, next: next >= d.days ? -1 : next, pct: Math.round((done.size / d.days) * 100) };
+    while (next < d.days && done.has(next)) next++;
+    if (next >= d.days) next = -1;
+    const target = today >= 0 && !done.has(today) ? today : missed.size ? missed.values().next().value : next;
+    return { started: !!p, start, today, missed, done, count: done.size, next, target, pct: Math.round(done.size / d.days * 100) };
   }
+  const dateLabel = (p, i) => new Date((p.start + i) * 864e5).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   function setDone(d, day, on) {
     const s = all();
     const p = s[d.id] || { started: Date.now(), done: [] };
@@ -74,15 +82,15 @@ const Plans = (() => {
     const today = active.map(({ d, p }) => `
       <button class="plan-today" data-plan-read="${d.id}" style="--img:url('${artSrc(d)}')">
         <div class="pt-body">
-          <small>Сегодня по плану</small>
+          <small>${p.missed.size ? `Пропущено: ${p.missed.size}` : 'План чтения'}</small>
           <b>${esc(d.title)}</b>
-          <span>День ${p.next + 1} из ${d.days} · ${esc(label(days(d)[p.next]))}</span>
+          <span>День ${p.target + 1} из ${d.days} · ${esc(label(days(d)[p.target]))}</span>
           <i class="pbar"><i style="width:${p.pct}%"></i></i>
         </div>${I.next}
       </button>`).join('');
     const cards = DEFS.map((d) => {
       const p = progress(d);
-      const meta = p.started ? (p.next < 0 ? 'Пройден ✓' : `${p.pct}% · день ${p.next + 1}`) : daysWord(d.days);
+      const meta = p.started ? (p.next < 0 ? 'Пройден ✓' : `${p.pct}% · ${p.missed.size ? `пропущено ${p.missed.size}` : `день ${p.target + 1}`}`) : daysWord(d.days);
       return `<button class="plan-card" data-plan="${d.id}" style="--img:url('${artSrc(d)}')"><b>${esc(d.title)}</b><span>${meta}</span></button>`;
     }).join('');
     return `${today}<div class="sec-title">Планы чтения</div><div class="plan-strip">${cards}</div>`;
@@ -111,28 +119,30 @@ const Plans = (() => {
       ${p.started ? `<div class="plan-prog"><div><b>${p.count}</b> из ${d.days} дней</div><i class="pbar"><i style="width:${p.pct}%"></i></i></div>` : ''}
       <div class="plan-cta">
         ${p.next < 0 ? '<div class="hint-card">План пройден полностью. Слава Богу!</div>'
-        : `<button class="as-btn" data-plan-day="${p.next}" data-plan-id="${d.id}">${p.started ? `Читать день ${p.next + 1}` : 'Начать план'}</button>`}
+        : `<button class="as-btn" data-plan-day="${p.target}" data-plan-id="${d.id}">${p.started ? `${p.target === p.today ? 'Читать сегодня ·' : p.missed.has(p.target) ? 'Наверстать ·' : 'Читать заранее ·'} день ${p.target + 1}` : 'Начать план'}</button>`}
         ${p.started ? `<div class="plan-manage">
           <button data-plan-reset="${d.id}">Начать заново</button>
           <button class="danger" data-plan-stop="${d.id}">Прекратить план</button>
         </div>` : ''}
       </div>
+      ${p.missed.size ? `<button class="plan-missed-summary" data-plan-missed><div><b>Пропущенные дни · ${p.missed.size}</b><small>Можно наверстать в любое время</small></div>${I.next}</button>` : ''}
       <div class="sec-title">Дни</div>
       ${p.started ? '<p class="plan-tip">Нажмите на кружок, чтобы отметить день или снять отметку.</p>' : ''}
       <div class="plan-days">${list.map((ch, i) => `
-        <div class="pd${p.done.has(i) ? ' done' : ''}${i === p.next ? ' next' : ''}">
+        <div class="pd${p.done.has(i) ? ' done' : ''}${i === p.target ? ' next' : ''}${p.missed.has(i) ? ' missed' : ''}">
           <button class="pd-n" data-plan-toggle="${i}" data-plan-id="${d.id}" aria-label="${p.done.has(i) ? 'Снять отметку' : 'Отметить прочитанным'}">${p.done.has(i) ? '✓' : i + 1}</button>
           <button class="pd-main" data-plan-day="${i}" data-plan-id="${d.id}">
-            <span class="pd-t"><b>День ${i + 1}</b><small>${esc(label(ch))}</small></span>
-            ${i === p.next ? '<em>сегодня</em>' : ''}
+            <span class="pd-t"><b>День ${i + 1}</b><small>${esc(label(ch))}${p.started ? ' · ' + esc(dateLabel(p, i)) : ''}</small></span>
+            ${p.done.has(i) ? '<em class="pd-complete">Прочитано</em>' : p.missed.has(i) ? '<em class="pd-missed">Пропущен</em>' : p.started && i === p.today ? '<em>Сегодня</em>' : ''}
           </button>
         </div>`).join('')}</div>`;
     el.scrollTop = 0;
-    if (p.next > 4) requestAnimationFrame(() => { const n = $('.pd.next', el); if (n) el.scrollTop = Math.max(0, n.offsetTop - el.clientHeight * 0.4); });
+    if (p.target > 4) requestAnimationFrame(() => { const n = $('.pd.next', el); if (n) el.scrollTop = Math.max(0, n.offsetTop - el.clientHeight * 0.4); });
   }
 
   function readDay(id, day) {
     const d = byId(id);
+    if (!d || !Number.isInteger(day) || day < 0 || day >= d.days || !days(d)[day]?.length) return;
     start(d);
     ctx = { id, day, list: days(d)[day], i: 0 };
     openChapter(...ctx.list[0]);
@@ -173,6 +183,7 @@ const Plans = (() => {
     if ((m = t.closest('[data-plan-read]'))) { renderPlan(m.dataset.planRead); return true; }
     if ((m = t.closest('[data-plan-day]'))) { readDay(m.dataset.planId, +m.dataset.planDay); return true; }
     if (t.closest('[data-plan-next]')) { next(); return true; }
+    if (t.closest('[data-plan-missed]')) { const first = $('.pd.missed', bibleEl()); if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
     if ((m = t.closest('[data-plan-toggle]'))) {
       const d = byId(m.dataset.planId), day = +m.dataset.planToggle;
       const on = !progress(d).done.has(day);

@@ -196,9 +196,7 @@ const Social = (() => {
     const day = !l.day ? r.day : !r.day ? l.day : l.day.d === r.day.d
       ? { d: l.day.d, n: Math.max(l.day.n, r.day.n), done: !!(l.day.done || r.day.done) }
       : (ymd(l.day.d) > ymd(r.day.d) ? l.day : r.day);
-    const streak = !l.streak ? r.streak : !r.streak ? l.streak
-      : ymd(l.streak.last) === ymd(r.streak.last) ? { last: l.streak.last, count: Math.max(l.streak.count, r.streak.count) }
-      : (ymd(l.streak.last) > ymd(r.streak.last) ? l.streak : r.streak);
+    const streak = Goal.mergeStreak(l.streak, r.streak);
     const plans = { ...(r.plans || {}) };
     Object.entries(l.plans || {}).forEach(([id, p]) => {
       const q = plans[id];
@@ -246,7 +244,7 @@ const Social = (() => {
     const remoteNewer = new Date(data.updated_at) > new Date(store.get('syncAt', 0));
     let result = local;
     if (firstHere || (dirty && remoteNewer)) result = mergeState(local, data.data);
-    else if (remoteNewer) result = data.data;
+    else if (remoteNewer) result = { ...data.data, streak: Goal.mergeStreak(local.streak, data.data.streak) };
     if (result !== local) apply(result);
     (rawSet || store.set)('syncAt', data.updated_at);
     (rawSet || store.set)('syncUser', me.id);
@@ -272,11 +270,15 @@ const Social = (() => {
   /* ---------------- экран «Друзья» ---------------- */
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
   function statsHTML() {
-    const g = typeof Goal !== 'undefined' ? Goal.stats() : { n: 0, goal: 10, streak: 0 };
-    return `<div class="p-stats">
-      <button class="p-stat" data-f="goal"><b>${g.streak}</b><span>${plural(g.streak, 'день', 'дня', 'дней')} подряд</span></button>
-      <button class="p-stat" data-f="goal"><b>${Math.min(g.n, g.goal)}<i>/${g.goal}</i></b><span>стихов сегодня</span></button>
-      <button class="p-stat" data-f="saved"><b>${S.saved.length}</b><span>сохранено</span></button>
+    const g = Goal.stats(), pct = Math.min(100, Math.round(g.n / g.goal * 100));
+    return `<section class="reading-card" aria-label="Серия чтения"><div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div><button class="reading-settings" data-f="goal" aria-label="Настроить дневную цель">${I.next}</button></div><div class="reading-summary"><div><b>${g.streak}</b><span>дней подряд</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>${Goal.calendarHTML()}<button class="reading-today" data-f="goal"><span>Цель сегодня <b>${Math.min(g.n, g.goal)} / ${g.goal}</b></span><i class="pbar"><i style="width:${pct}%"></i></i></button></section>`;
+  }
+  function libraryHTML(own) {
+    return `<div class="profile-quick" aria-label="Библиотека и друзья">
+      <button data-f="saved">${I.bookmark}<span>Избранное</span><b>${S.saved.length}</b>${I.next}</button>
+      <button data-f="liked">${I.heart}<span>Лайки</span><b>${S.likes.size}</b>${I.next}</button>
+      ${own ? `<button data-f="friends" data-id="${esc(me.id)}">${ICON.people}<span>Друзья</span><b>${friends.length}${incoming.length ? ` <small>+${incoming.length}</small>` : ''}</b>${I.next}</button>` : ''}
+      <button data-f="comments">${I.talk}<span>Комментарии</span>${I.next}</button>
     </div>`;
   }
 
@@ -287,23 +289,18 @@ const Social = (() => {
     if (!enabled || !me) { renderSignedOut(); return; }
     el().innerHTML = `
       <div class="page-head profile-page-title">${profileHistory.length ? `<button class="icon-btn" data-f="public-back" aria-label="Назад">${I.back}</button>` : ''}<h1>Профиль</h1><button class="profile-menu" data-f="settings" aria-label="Настройки">${ICON.menu}</button></div>
-      <div class="p-head profile-hero">
-        ${avatar(me, 92)}
-        <h1>${esc(me.display_name)}</h1>
-        <p>@${esc(me.username)}</p>
-        <button class="pill-btn" data-f="edit">${ICON.edit}Изменить профиль</button>
+      <div class="profile-compact-hero">
+        ${avatar(me, 66)}
+        <div class="profile-identity"><h2>${esc(me.display_name)}</h2><p>@${esc(me.username)}</p></div>
+        <button class="profile-edit-small" data-f="edit" aria-label="Изменить профиль">${ICON.edit}</button>
       </div>
-      ${friendsLink(me.id, friends.length, incoming.length)}
       ${statsHTML()}
       <p class="sync-note">✓ Прогресс сохраняется в аккаунте</p>
-      <button class="post-profile-link" data-author-posts="${me.id}">${I.text}Мои публикации${I.next}</button>
-      <div class="profile-library">
-        <button data-f="saved">${I.bookmark}<span>Избранное</span><b>${S.saved.length}</b></button>
-        <button data-f="liked">${I.heart}<span>Лайки</span><b>${S.likes.size}</b></button>
-        <button data-f="comments">${I.talk}<span>Комментарии</span></button>
-      </div>
+      ${libraryHTML(true)}
+      <section class="profile-posts"><div class="profile-posts-heading"><h2>Публикации</h2><button data-author-posts="${esc(me.id)}">Все ${I.next}</button></div><div id="profile-post-preview" aria-live="polite"><p class="profile-post-empty">Загружаем публикации…</p></div></section>
       ${typeof Comments !== 'undefined' ? `<div class="cm-notices">${Comments.profileHTML()}</div>` : ''}
       `;
+    if (typeof Posts !== 'undefined') Posts.profilePreview($('#profile-post-preview', el()), me.id);
   }
   function friendsLink(id, count, pending = 0) {
     return `<button class="profile-friends-link" data-f="friends" data-id="${esc(id)}"><span class="friends-symbol">${ICON.people}</span><span class="grow"><b>${count == null ? 'Друзья' : count + ' ' + plural(count, 'друг', 'друга', 'друзей')}</b><small>${pending ? `${pending} ${plural(pending, 'новая заявка', 'новые заявки', 'новых заявок')}` : 'Посмотреть всех друзей'}</small></span>${I.next}</button>`;
@@ -440,6 +437,7 @@ const Social = (() => {
         <p>Прогресс и избранное хранятся на этом телефоне</p>
       </div>
       ${statsHTML()}
+      ${libraryHTML(false)}
       <div class="p-card">
         <div class="auth-ico">${ICON.people}</div>
         <h2>Друзья</h2>

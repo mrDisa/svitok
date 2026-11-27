@@ -153,6 +153,23 @@ const Posts = (() => {
     return `<div class="post-empty"><span aria-hidden="true">${saved ? '◇' : '✧'}</span><h2>${saved ? 'Здесь будет то, что откликнулось' : own ? 'Ваша первая мысль' : route.author ? 'Публикаций пока нет' : 'Начните разговор'}</h2><p>${saved ? 'Нажмите «Сохранить» под постом — и он появится здесь, пока доступен вам.' : route.author ? 'Здесь появятся записи, которыми автор поделится с вами.' : 'Выберите стих и расскажите, что он значит для вас. В этой ленте будут ваши публикации и мысли друзей.'}</p>${saved ? '<button class="post-secondary" data-post-filter="all">К ленте</button>' : !route.author ? '<button class="post-primary" data-post-new>Создать первый пост</button>' : ''}</div>`;
   }
 
+  async function profilePreview(container, author) {
+    if (!container || !ready() || Social.me.id !== author) return;
+    const current = () => container.isConnected && Social.me?.id === author;
+    try {
+      const { data, error } = await sb().from('posts').select('id,body,verse,created_at,visibility,art_id').eq('author', author).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(3);
+      if (!current()) return;
+      if (error) throw error;
+      if (!data?.length) {
+        container.innerHTML = '<div class="profile-post-empty">Пока нет публикаций.<button data-post-new>Написать первую мысль</button></div>'; return;
+      }
+      container.innerHTML = data.map(post => {
+        const art = ART_BY_ID.get(post.art_id);
+        return `<button class="profile-post-row" data-author-posts="${esc(author)}"><span class="profile-post-thumb"${art ? ` style="background-image:url('${esc(art.src)}')"` : ''}>${art ? '' : I.text}</span><span class="profile-post-copy"><b>${esc(post.body || post.verse?.x || '')}</b><small>${esc(post.verse?.r || '')} · ${esc(Social.ago(post.created_at))}${post.visibility === 'private' ? ' · Только я' : ''}</small></span>${I.next}</button>`;
+      }).join('');
+    } catch { if (current()) container.innerHTML = '<p class="profile-post-empty">Не удалось загрузить. Откройте все публикации, чтобы повторить.</p>'; }
+  }
+
   async function render(author, onlySaved) {
     const canResume = author === undefined && resume?.user === Social.me?.id && resume?.route === JSON.stringify(route) && $('.post-card', root());
     resume = null;
@@ -160,7 +177,8 @@ const Posts = (() => {
     if (author !== undefined) route = { author, filter: onlySaved ? 'saved' : 'all' };
     ++request; items = new Map(); offset = 0; more = false; loading = false;
     root().scrollTop = 0;
-    root().innerHTML = `${route.author ? '<button class="post-back" data-post-profile-back>← Назад в профиль</button>' : ''}<div class="post-page-head"><div><h1>${route.author ? 'Публикации автора' : 'Мысли друзей'}</h1><p>Стихи, которые объединяют. Мысли, которыми делятся.</p></div><button data-post-new class="post-primary">${I.text}<span>Создать пост</span></button></div>${!route.author ? `<div class="post-filters" role="group" aria-label="Публикации">${[['all','Лента'],['mine','Мои посты'],['saved','Сохранённые']].map(([key,label]) => `<button data-post-filter="${key}" aria-pressed="${route.filter === key}">${label}</button>`).join('')}</div>` : ''}<div id="post-list" aria-live="polite"></div><div id="post-pagination"></div>`;
+    root().classList.toggle('author-posts-compact', !!route.author);
+    root().innerHTML = `${route.author ? '<button class="post-back" data-post-profile-back>← Назад в профиль</button>' : ''}<div class="post-page-head"><div><h1>${route.author ? (route.author === Social.me?.id ? 'Мои публикации' : 'Публикации автора') : 'Мысли друзей'}</h1><p>Стихи, которые объединяют. Мысли, которыми делятся.</p></div><button data-post-new class="post-primary">${I.text}<span>Создать пост</span></button></div>${!route.author ? `<div class="post-filters" role="group" aria-label="Публикации">${[['all','Лента'],['mine','Мои посты'],['saved','Сохранённые']].map(([key,label]) => `<button data-post-filter="${key}" aria-pressed="${route.filter === key}">${label}</button>`).join('')}</div>` : ''}<div id="post-list" aria-live="polite"></div><div id="post-pagination"></div>`;
     if (!ready()) { $('#post-list').innerHTML = '<div class="post-empty"><h2>Ближе к тем, кто вам дорог</h2><p>Войдите, чтобы читать мысли друзей, сохранять публикации и делиться своими.</p><button class="post-primary" data-post-login>Войти в профиль</button></div>'; return; }
     await loadPage(true);
   }
@@ -315,5 +333,5 @@ const Posts = (() => {
       } catch (error) { toast(errorText(error)); }
     });
   }
-  return { init, render, compose };
+  return { init, render, compose, profilePreview };
 })();

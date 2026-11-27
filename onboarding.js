@@ -16,8 +16,31 @@ const Goal = (() => {
   ];
   const DWELL = 2.5; // сек на стихе, чтобы он засчитался
 
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-  const yesterday = () => { const d = new Date(Date.now() - 864e5); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  // Даты календаря устройства, без деления локального времени на 24 часа (переходы DST).
+  const dateKey = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-');
+  const ordinal = (s) => {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(s || ''));
+    if (!m) return NaN;
+    const t = Date.UTC(+m[1], +m[2] - 1, +m[3]), d = new Date(t);
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t / 864e5 : NaN;
+  };
+  const keyFromOrdinal = (n) => { const d = new Date(n * 864e5); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()].join('-'); };
+  const today = () => dateKey(new Date());
+  function history(s) {
+    if (!s) return [];
+    if (Array.isArray(s.days)) return s.days.map(ordinal).filter(Number.isFinite);
+    // В старой версии известна только последняя непрерывная серия, не вся история.
+    const last = ordinal(s.last), count = Math.max(1, Math.min(36600, Math.floor(Number(s.count) || 0)));
+    return Number.isFinite(last) ? Array.from({ length: count }, (_, i) => last - i) : [];
+  }
+  function mergeStreak(a, b, extra = []) {
+    const all = [...new Set([...history(a), ...history(b), ...extra])].filter(Number.isFinite).sort((x, y) => x - y);
+    const now = ordinal(today()), valid = all.filter(n => n <= now);
+    let best = Math.max(0, Number(a?.best) || 0, Number(b?.best) || 0), run = 0, prev = -Infinity;
+    for (const n of valid) { run = n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
+    const last = valid.at(-1);
+    return { last: last === undefined ? '' : keyFromOrdinal(last), count: last === now || last === now - 1 ? run : 0, best, days: all.map(keyFromOrdinal) };
+  }
 
   // настройки читаем при первом обращении: этот файл загружается раньше app.js
   let goal, day, streak, loaded = false;
@@ -29,13 +52,14 @@ const Goal = (() => {
     streak = store.get('streak', { last: '', count: 0 });
   }
 
+  function updateStreak(completed = false) {
+    const next = mergeStreak(streak, null, completed ? [ordinal(today())] : []);
+    if (JSON.stringify(next) !== JSON.stringify(streak)) { streak = next; store.set('streak', streak); }
+  }
   function fresh() {
     load();
     if (day.d !== today()) { day = { d: today(), n: 0, done: false }; store.set('day', day); }
-    // серия прерывается, если вчера цель не выполнена
-    if (streak.last && streak.last !== today() && streak.last !== yesterday() && streak.count) {
-      streak = { last: streak.last, count: 0 }; store.set('streak', streak);
-    }
+    updateStreak(day.done);
   }
   const option = (n) => OPTIONS.find((o) => o.n === n) || OPTIONS[1];
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
@@ -61,17 +85,16 @@ const Goal = (() => {
 
   // Только память текущего запуска: смена темы и синхронизация не обнуляют список.
   const countedVerses = new Set();
+  let countedDate = '';
   function count(verseId) {
-    if (!verseId || countedVerses.has(verseId)) return;
     fresh();
+    if (countedDate !== today()) { countedDate = today(); countedVerses.clear(); }
+    if (!verseId || countedVerses.has(verseId)) return;
     countedVerses.add(verseId);
     day.n += 1;
     if (!day.done && day.n >= goal) {
       day.done = true;
-      if (streak.last !== today()) {
-        streak = { last: today(), count: streak.last === yesterday() ? streak.count + 1 : 1 };
-        store.set('streak', streak);
-      }
+      updateStreak(true);
       celebrate();
     }
     store.set('day', day);
@@ -84,7 +107,7 @@ const Goal = (() => {
     toast(streak.count > 1 ? `Цель выполнена · серия ${daysWord(streak.count)}` : 'Цель на сегодня выполнена');
   }
 
-  function setGoal(n) { load(); goal = n; store.set('goal', n); fresh(); if (!day.done && day.n >= goal) { day.done = true; store.set('day', day); } renderRing(); }
+  function setGoal(n) { load(); goal = n; store.set('goal', n); fresh(); if (!day.done && day.n >= goal) { day.done = true; updateStreak(true); store.set('day', day); } renderRing(); }
 
   function optionsHTML(sel) {
     return `<div class="goal-opts">${OPTIONS.map((o) => `<button type="button" class="goal-opt${o.n === sel ? ' on' : ''}" data-goal="${o.n}">
@@ -121,11 +144,23 @@ const Goal = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRing(); });
   }
 
-  function stats() { fresh(); return { n: day.n, goal, streak: streak.count, done: day.done }; }
+  function stats() { fresh(); return { n: day.n, goal, streak: streak.count, best: streak.best, done: day.done }; }
+  function calendarHTML() {
+    fresh();
+    const now = ordinal(today()), dow = (new Date(now * 864e5).getUTCDay() + 6) % 7;
+    const start = now - dow - 21, completed = new Set(history(streak));
+    const cells = Array.from({ length: 28 }, (_, i) => {
+      const n = start + i, date = new Date(n * 864e5);
+      const status = n > now ? 'ещё не наступил' : completed.has(n) ? 'цель выполнена' : 'нет отметки';
+      const label = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }) + ' — ' + status;
+      return '<span class="reading-cell' + (completed.has(n) && n <= now ? ' is-read' : '') + (n === now ? ' is-today' : '') + (n > now ? ' is-future' : '') + '" aria-label="' + label + '" title="' + label + '">' + date.getUTCDate() + '</span>';
+    }).join('');
+    return '<div class="reading-calendar" role="group" aria-label="Последние четыре календарные недели"><div class="reading-weekdays">' + ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => '<span>' + d + '</span>').join('') + '</div><div class="reading-grid">' + cells + '</div></div>';
+  }
   // после синхронизации данные в хранилище могли смениться — перечитываем
   function reload() { loaded = false; renderRing(); }
 
-  return { init, count, setGoal, openSheet, label, stats, reload, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
+  return { init, count, setGoal, openSheet, label, stats, reload, calendarHTML, mergeStreak, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
 })();
 
 /* ---------------- предложение подключить уведомления ---------------- */
@@ -319,11 +354,12 @@ const DailyWord = (() => {
     const size = n < 75 ? 'xl' : n < 135 ? 'l' : n < 215 ? 'm' : 's';
     const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
     const saved = isSaved(v.id);
+    const activity = Goal.stats();
     el().innerHTML = `
       <div class="dw-bg">${art ? `<img class="art ok" src="${art.src}" alt="">` : ''}</div>
       <div class="dw-shade"></div>
       <div class="dw-body">
-        <div class="dw-top"><span class="dw-kicker">Слово дня</span><span class="dw-date">${esc(date.charAt(0).toUpperCase() + date.slice(1))}</span></div>
+        <div class="dw-top"><div><span class="dw-kicker">Слово дня</span><span class="dw-date">${esc(date.charAt(0).toUpperCase() + date.slice(1))}</span></div><div class="dw-streak" aria-label="Серия чтения: ${activity.streak}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 1 1-10 0c0-2.5 1-4 3-6 0 3 2 4 2 4 1-3 0-5 0-8z"/></svg><b>${activity.streak}</b><span>${activity.streak === 1 ? 'день' : activity.streak % 10 >= 2 && activity.streak % 10 <= 4 && !(activity.streak % 100 >= 12 && activity.streak % 100 <= 14) ? 'дня' : activity.streak % 10 === 1 && activity.streak % 100 !== 11 ? 'день' : 'дней'} подряд</span></div></div>
         <div class="dw-center size-${size}">
           <p class="dw-verse">${esc(v.x)}</p>
           <div class="dw-ref">${esc(v.r)}</div>
@@ -335,7 +371,7 @@ const DailyWord = (() => {
             <button data-dw="share">${I.share}<span>Поделиться</span></button>
             <button data-dw="read">${I.book}<span>Глава</span></button>
           </div>
-          <button class="onb-btn" data-dw="close">Начать день</button>
+          <p class="dw-goal-note">${activity.done ? 'Дневная цель выполнена' : `Сегодня: ${Math.min(activity.n, activity.goal)} из ${activity.goal} стихов`}</p><button class="onb-btn" data-dw="close">Начать день</button>
         </div>
       </div>`;
   }
