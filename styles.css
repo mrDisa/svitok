@@ -962,3 +962,18 @@ html[data-feed-background="color"] #feed .scrim{background:rgba(0,0,0,.48)}
 .plan-missed-summary{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid rgba(212,167,92,.35);border-radius:13px;background:var(--surface);text-align:left;margin:12px 0}.plan-missed-summary b{display:block;color:var(--gold-2);font-size:14px}.plan-missed-summary small{display:block;color:var(--muted);font-size:12px;margin-top:3px}.plan-missed-summary svg{width:18px;height:18px;color:var(--muted)}.pd.missed .pd-n::before{background:transparent;border:1px dashed var(--gold-2)}.pd.missed .pd-n,.pd .pd-missed{color:var(--gold-2)}.pd .pd-complete{color:var(--muted);font-weight:400}.pd em{flex:none;font-size:10px}
 @media(min-width:650px){.reading-cell{aspect-ratio:2.2}.profile-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:350px){.reading-card{padding:13px}.profile-quick button{padding:7px;gap:4px;font-size:11px}.dw-date{font-size:17px}.dw-streak{padding:6px 8px}.pd em{font-size:9px}}
+
+/* Компактная серия: календарь раскрывается отдельно от дневной цели. */
+.reading-card .reading-summary{margin:16px 0 12px}
+.reading-settings svg{transition:transform .24s ease}
+.reading-card.calendar-open .reading-settings svg{transform:rotate(90deg)}
+.reading-calendar-panel{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1),opacity .2s ease,visibility 0s linear .26s}
+.reading-calendar-inner{min-height:0;overflow:hidden;padding-inline:2px;margin-inline:-2px}
+.reading-card.calendar-open .reading-calendar-panel{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+.reading-card.calendar-open .reading-calendar-inner{padding-block:3px 4px}
+.reading-card .reading-today{padding:12px 0 1px;border-top:1px solid var(--line);margin-top:0;min-height:44px}
+.reading-card.calendar-open .reading-today{margin-top:12px}
+.reading-today .reading-today-value{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.reading-today .reading-today-value svg{width:14px;height:14px}
+.reading-today:active{opacity:.7}.reading-settings:focus-visible,.reading-today:focus-visible{outline:2px solid var(--gold-2);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.reading-calendar-panel,.reading-settings svg{transition:none!important}}

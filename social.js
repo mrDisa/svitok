@@ -269,9 +269,28 @@ const Social = (() => {
 
   /* ---------------- экран «Друзья» ---------------- */
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
+  let readingExpanded = false;
   function statsHTML() {
     const g = Goal.stats(), pct = Math.min(100, Math.round(g.n / g.goal * 100));
-    return `<section class="reading-card" aria-label="Серия чтения"><div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div><button class="reading-settings" data-f="goal" aria-label="Настроить дневную цель">${I.next}</button></div><div class="reading-summary"><div><b>${g.streak}</b><span>дней подряд</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>${Goal.calendarHTML()}<button class="reading-today" data-f="goal"><span>Цель сегодня <b>${Math.min(g.n, g.goal)} / ${g.goal}</b></span><i class="pbar"><i style="width:${pct}%"></i></i></button></section>`;
+    return `<section class="reading-card${readingExpanded ? ' calendar-open' : ''}" aria-label="Серия чтения">
+      <div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div><button class="reading-settings" data-f="reading-calendar" aria-controls="reading-calendar-panel" aria-expanded="${readingExpanded}" aria-label="${readingExpanded ? 'Свернуть календарь' : 'Показать календарь'}">${I.next}</button></div>
+      <div class="reading-summary"><div><b>${g.streak}</b><span>дней подряд</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>
+      <div class="reading-calendar-panel" id="reading-calendar-panel" aria-hidden="${!readingExpanded}"><div class="reading-calendar-inner">${Goal.calendarHTML()}</div></div>
+      <button class="reading-today" data-f="goal" aria-label="Цель сегодня: ${Math.min(g.n, g.goal)} из ${g.goal} стихов. Посмотреть и изменить цель"><span><span>Цель сегодня</span><span class="reading-today-value"><b>${Math.min(g.n, g.goal)} / ${g.goal}</b>${I.next}</span></span><i class="pbar"><i style="width:${pct}%"></i></i></button>
+    </section>`;
+  }
+  function toggleReadingCalendar(button) {
+    const card = button.closest('.reading-card'), panel = card?.querySelector('#reading-calendar-panel');
+    if (!card || !panel) return;
+    readingExpanded = !readingExpanded;
+    card.classList.toggle('calendar-open', readingExpanded);
+    button.setAttribute('aria-expanded', String(readingExpanded));
+    button.setAttribute('aria-label', readingExpanded ? 'Свернуть календарь' : 'Показать календарь');
+    panel.setAttribute('aria-hidden', String(!readingExpanded));
+  }
+  function refreshReadingCard() {
+    const card = $('.reading-card', el());
+    if (card) card.outerHTML = statsHTML();
   }
   function libraryHTML(own) {
     return `<div class="profile-quick" aria-label="Библиотека и друзья">
@@ -734,6 +753,7 @@ const Social = (() => {
     else if (f === 'friends-more') { b.disabled = true; loadFriendDirectory(friendsPage, true); }
     else if (f === 'public-chat') { const id = b.dataset.id; publicProfile = null; friendsPage = null; profileHistory.length = 0; openTab('chats'); Chats.createDirect(id); }
     else if (f === 'login-tg') loginTelegram();
+    else if (f === 'reading-calendar') toggleReadingCalendar(b);
     else if (f === 'goal') { if (typeof Goal !== 'undefined') Goal.openSheet(); }
     else if (f === 'saved') { savedTab = 'saved'; openTab('saved'); }
     else if (f === 'liked') { savedTab = 'liked'; openTab('saved'); }
@@ -817,7 +837,7 @@ const Social = (() => {
   const isTelegram = () => !!user?.user_metadata?.tg_id;
 
   return {
-    init, render, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible,
+    init, render, refreshReadingCard, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible,
     get friends() { return friends.map((x) => x.p); },
     get enabled() { return enabled; }, get sb() { return sb; }, get me() { return me; },
   };

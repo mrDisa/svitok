@@ -128,6 +128,7 @@ const Goal = (() => {
         const b = e.target.closest('[data-goal]');
         if (!b) return;
         setGoal(+b.dataset.goal);
+        if (typeof Social !== 'undefined') Social.refreshReadingCard?.();
         closeSheet();
         openSheet();
         if ($('[data-view=more]').classList.contains('on')) renderMore();
