@@ -316,34 +316,64 @@ const Social = (() => {
       return true;
     } catch { toast('Не удалось сохранить настройку. Проверьте подключение и обновление базы.'); return false; }
   }
-  function libraryHTML(own) {
-    return `<div class="profile-quick" aria-label="Библиотека и друзья">
-      <button data-f="saved">${I.bookmark}<span>Избранное</span><b>${S.saved.length}</b>${I.next}</button>
-      <button data-f="liked">${I.heart}<span>Лайки</span><b>${S.likes.size}</b>${I.next}</button>
-      ${own ? `<button data-f="friends" data-id="${esc(me.id)}">${ICON.people}<span>Друзья</span><b>${friends.length}${incoming.length ? ` <small>+${incoming.length}</small>` : ''}</b>${I.next}</button>` : ''}
-      <button data-f="comments">${I.talk}<span>Комментарии</span>${I.next}</button>
-    </div>`;
+  let ownTab = 'posts', ownTabUser = null;
+  const profileTabs = () => [
+    ['posts','Публикации','<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/></svg>'],
+    ['saved','Избранное',I.bookmark],['likes','Лайки',I.heart],['comments','Комментарии',I.talk]
+  ];
+  const addFriendIcon = '<svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3.5"/><path d="M2.5 21c0-5 2.8-7 6.5-7 1.6 0 3 .4 4 1.2M18 10v10M13 15h10"/></svg>';
+  function profileHeader(p, own, summary) {
+    const guest=!p, canFriends=own?!guest:summary?.friends_visible===true;
+    const count=own?friends.length:Number(summary?.friends_count)||0;
+    const isFriend=!own&&friends.some(x=>x.p.id===p?.id);
+    return `<div class="profile-top-controls">
+      ${own?(guest?'<span></span>':'<button data-f="edit" aria-label="Изменить профиль" title="Изменить профиль">'+ICON.edit+'</button>'):'<button data-f="public-back" aria-label="Назад">'+I.back+'</button>'}
+      <div class="profile-top-right">${own?(guest?'':'<button data-f="add" aria-label="Добавить друга" title="Добавить друга">'+addFriendIcon+'</button>')+'<button data-f="settings" aria-label="Настройки" title="Настройки">'+ICON.menu+'</button>':isFriend?'<button data-f="public-chat" data-id="'+esc(p.id)+'" aria-label="Написать">'+ICON.send+'</button>':''}</div>
+    </div><div class="profile-tiktok-hero"><div class="profile-identity"><h1>${guest?'Гость':esc(p.display_name)}</h1><p>${guest?'Личный профиль':'@'+esc(p.username)}</p>
+      ${canFriends?`<button class="profile-friend-count" data-f="friends" data-id="${esc(p.id)}" aria-label="Друзья: ${count}"><b>${count}${own&&incoming.length?'<small> +'+incoming.length+'</small>':''}</b><span>Друзья</span></button>`:''}</div>
+      ${guest?'<span class="ava guest" style="width:92px;height:92px">'+ICON.person+'</span>':avatar(p,92)}</div>`;
+  }
+  function availableTabs(own,summary){return profileTabs().filter(([id])=>own||id==='posts'||summary?.[id+'_visible']===true);}
+  function tabsHTML(own,summary,selected){
+    const tabs=availableTabs(own,summary),active=tabs.some(([id])=>id===selected)?selected:'posts';
+    return `<div class="profile-icon-tabs" role="tablist" aria-label="Разделы профиля">${tabs.map(([id,label,icon])=>`<button type="button" id="profile-tab-${id}" data-f="profile-tab" data-kind="${id}" role="tab" aria-selected="${id===active}" aria-controls="profile-tab-content" tabindex="${id===active?0:-1}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}</div><div id="profile-tab-content" class="profile-tab-content" role="tabpanel" aria-labelledby="profile-tab-${active}"></div>`;
+  }
+  function refreshProfileContent(){
+    const panel=$('#profile-tab-content',el());if(!panel)return;
+    const own=!publicProfile,p=own?me:publicProfile.p,kind=(own?ownTab:publicProfile.tab)||'posts';
+    const active=availableTabs(own,publicProfile?.summary).some(([id])=>id===kind)?kind:'posts';
+    panel.setAttribute('aria-labelledby','profile-tab-'+active);
+    panel.innerHTML='<div class="profile-tab-body"></div>';
+    const body=$('.profile-tab-body',panel);
+    if(active==='posts'){
+      if(!p){body.innerHTML='<div class="profile-tab-empty">'+I.text+'<p>Войдите, чтобы публиковать свои мысли.</p></div>';return;}
+      Posts.profileInline(body,p.id);return;
+    }
+    if(own&&(active==='saved'||active==='likes')){
+      const data=active==='saved'?S.saved:[...S.likes].reverse().map(id=>FEED_BY_ID.get(id)).filter(Boolean);
+      body.innerHTML=data.length?data.map(it=>`<div class="profile-verse-item"><button class="profile-activity-row" data-f="profile-verse" data-id="${esc(it.id)}"><span><small>${esc(it.r)}</small><b>${esc(it.x)}</b></span></button><button class="profile-verse-remove" data-f="profile-remove-verse" data-kind="${active}" data-id="${esc(it.id)}" aria-label="${active==='saved'?'Убрать из избранного':'Убрать лайк'}">${active==='saved'?I.bookmark:I.heart}</button></div>`).join(''):'<div class="profile-tab-empty">'+(active==='saved'?I.bookmark:I.heart)+'<p>'+(active==='saved'?'Здесь будут сохранённые стихи.':'Здесь будут понравившиеся стихи.')+'</p></div>';
+      return;
+    }
+    if(!p){body.innerHTML='<div class="profile-tab-empty">'+I.talk+'<p>Войдите, чтобы увидеть свои комментарии.</p></div>';return;}
+    mountProfileActivity(body,p.id,active,own);
+  }
+  function selectProfileTab(kind){
+    const own=!publicProfile;
+    if(!availableTabs(own,publicProfile?.summary).some(([id])=>id===kind))return;
+    if(own)ownTab=kind;else publicProfile.tab=kind;
+    $$('[data-f="profile-tab"]',el()).forEach(b=>{const on=b.dataset.kind===kind;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
+    refreshProfileContent();
+  }
+  function render(){
+    if(!me){friendsPage=null;publicProfile=null;profileHistory.length=0;}
+    if(friendsPage){renderFriends();return;}
+    if(publicProfile){renderPublicProfile();return;}
+    if(!enabled||!me){renderSignedOut();return;}
+    if(ownTabUser!==me.id){ownTabUser=me.id;ownTab='posts';readingExpanded=false;readingSelected=null;}
+    el().innerHTML=profileHeader(me,true)+statsHTML()+tabsHTML(true,null,ownTab)+(typeof Comments!=='undefined'?'<div class="cm-notices">'+Comments.profileHTML()+'</div>':'');
+    refreshProfileContent();
   }
 
-  function render() {
-    if (!me) { friendsPage = null; publicProfile = null; profileHistory.length = 0; }
-    if (friendsPage) { renderFriends(); return; }
-    if (publicProfile) { renderPublicProfile(); return; }
-    if (!enabled || !me) { renderSignedOut(); return; }
-    el().innerHTML = `
-      <div class="page-head profile-page-title">${profileHistory.length ? `<button class="icon-btn" data-f="public-back" aria-label="Назад">${I.back}</button>` : ''}<h1>Профиль</h1><button class="profile-menu" data-f="settings" aria-label="Настройки">${ICON.menu}</button></div>
-      <div class="profile-compact-hero">
-        ${avatar(me, 58)}
-        <div class="profile-identity"><h2>${esc(me.display_name)}</h2><p>@${esc(me.username)}</p></div>
-        <button class="profile-edit-small" data-f="edit" aria-label="Изменить профиль">${ICON.edit}<span>Изменить</span></button>
-      </div>
-      ${libraryHTML(true)}
-      ${statsHTML()}
-      <section class="profile-posts"><div class="profile-posts-heading"><h2>Публикации</h2><div class="profile-post-actions"><button class="profile-post-add" data-post-new aria-label="Новая публикация">${ICON.plus}</button><button data-author-posts="${esc(me.id)}">Все ${I.next}</button></div></div><div id="profile-post-preview" aria-live="polite"><p class="profile-post-empty">Загружаем публикации…</p></div></section>
-      ${typeof Comments !== 'undefined' ? `<div class="cm-notices">${Comments.profileHTML()}</div>` : ''}
-      `;
-    if (typeof Posts !== 'undefined') Posts.profilePreview($('#profile-post-preview', el()), me.id);
-  }
   function friendsLink(id, count, pending = 0) {
     return `<button class="profile-friends-link" data-f="friends" data-id="${esc(id)}"><span class="friends-symbol">${ICON.people}</span><span class="grow"><b>${count == null ? 'Друзья' : count + ' ' + plural(count, 'друг', 'друга', 'друзей')}</b><small>${pending ? `${pending} ${plural(pending, 'новая заявка', 'новые заявки', 'новых заявок')}` : 'Посмотреть всех друзей'}</small></span>${I.next}</button>`;
   }
@@ -451,28 +481,72 @@ const Social = (() => {
   function publicStatsHTML(summary) {
     return `<section class="reading-card public-reading" aria-label="Серия чтения"><div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div></div><div class="reading-summary"><div><b>${Math.max(0, Number(summary.streak) || 0)}</b><span>дней подряд</span></div><div><b>${Math.max(0, Number(summary.best) || 0)}</b><span>Личный рекорд</span></div></div></section>`;
   }
-  function publicLibraryHTML(summary, p) {
-    const row = (kind, icon, title) => `<button data-f="public-activity" data-kind="${kind}" data-id="${esc(p.id)}">${icon}<span>${title}</span>${I.next}</button>`;
-    return `<div class="profile-quick public-quick" aria-label="Открытые разделы профиля">
-      ${summary.likes_visible ? row('likes', I.heart, 'Лайки') : ''}
-      ${summary.comments_visible ? row('comments', I.talk, 'Комментарии') : ''}
-      ${summary.saved_visible ? row('saved', I.bookmark, 'Избранное') : ''}
-      ${summary.friends_visible ? `<button data-f="friends" data-id="${esc(p.id)}">${ICON.people}<span>Друзья</span><b>${Number(summary.friends_count) || 0}</b>${I.next}</button>` : ''}
-    </div>`;
+  function renderPublicProfile(){
+    const route=publicProfile,{p,back}=route;
+    route.tab ||= 'posts';
+    el().innerHTML='<div class="public-profile-header">'+profileHeader(p,false,route.summary)+'</div><div class="public-profile-data">'+(route.summary?publicStatsHTML(route.summary):'<p class="profile-post-empty">Загружаем статистику…</p>')+'</div><div class="public-profile-tabs">'+tabsHTML(false,route.summary,route.tab)+'</div>';
+    el().dataset.profileBack=back;
+    refreshProfileContent();
+    const target=$('.public-profile-data',el());
+    sb.rpc('profile_public_summary',{p_profile:p.id}).then(({data,error})=>{
+      if(publicProfile!==route||friendsPage||!target.isConnected)return;
+      if(error||!data){route.summary=null;route.tab='posts';target.innerHTML='<p class="profile-post-empty">Статистика профиля пока недоступна.</p>';}
+      else {route.summary=data;if(!availableTabs(false,data).some(([id])=>id===route.tab))route.tab='posts';target.innerHTML=publicStatsHTML(data);}
+      $('.public-profile-header',el()).innerHTML=profileHeader(p,false,route.summary);
+      $('.public-profile-tabs',el()).innerHTML=tabsHTML(false,route.summary,route.tab);
+      refreshProfileContent();
+    }).catch(()=>{if(target.isConnected)target.textContent='Не удалось загрузить статистику.';});
   }
-  function renderPublicProfile() {
-    const { p, back } = publicProfile; const friend = friends.find((x) => x.p.id === p.id);
-    el().innerHTML = `<div class="page-head subpage-head"><button class="icon-btn" data-f="public-back" aria-label="Назад">${I.back}</button><div><h1>Профиль</h1></div></div>
-      <div class="profile-compact-hero public-profile">${avatar(p,58)}<div class="profile-identity"><h2>${esc(p.display_name)}</h2><p>@${esc(p.username)}</p></div>${friend ? `<button class="profile-edit-small public-message" data-f="public-chat" data-id="${esc(p.id)}" aria-label="Написать">${ICON.send}<span>Написать</span></button>` : ''}</div>
-      <div class="public-profile-data" role="status"><p class="profile-post-empty">Загружаем профиль…</p></div>
-      <section class="profile-posts"><div class="profile-posts-heading"><h2>Публикации</h2><button data-author-posts="${esc(p.id)}">Все ${I.next}</button></div><div id="profile-post-preview" aria-live="polite"><p class="profile-post-empty">Загружаем публикации…</p></div></section>`;
-    el().dataset.profileBack = back;
-    const target = $('.public-profile-data', el()), route = publicProfile;
-    sb.rpc('profile_public_summary', { p_profile: p.id }).then(({ data, error }) => {
-      if (publicProfile !== route || friendsPage || !target.isConnected) return;
-      target.innerHTML = error || !data ? '<p class="profile-post-empty">Статистика профиля пока недоступна.</p>' : publicLibraryHTML(data,p) + publicStatsHTML(data);
-    }).catch(() => { if (target.isConnected) target.textContent = 'Не удалось загрузить статистику.'; });
-    if (typeof Posts !== 'undefined') Posts.profilePreview($('#profile-post-preview', el()), p.id);
+  function mountProfileActivity(container,id,kind,own=false){
+    const viewer=me?.id;let offset=0,busy=false,entries=[];
+    container.innerHTML='<div class="profile-inline-activity"></div><div class="profile-activity-pages"></div>';
+    const list=$('.profile-inline-activity',container),pages=$('.profile-activity-pages',container);
+    const current=()=>container.isConnected&&me?.id===viewer;
+    async function load(append=false){
+      if(busy)return;busy=true;
+      if(!append){offset=0;entries=[];list.innerHTML='<p class="profile-post-empty">Загружаем…</p>';}
+      pages.innerHTML='';
+      try{
+        let rows,visible=true;
+        if(own&&kind==='comments'){
+          const {data,error}=await sb.from('comments').select('id,verse_key,body,created_at').eq('author',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+30);
+          if(error)throw error;rows=data||[];
+        }else{
+          const {data,error}=await sb.rpc('profile_public_activity',{p_profile:id,p_kind:kind,p_offset:offset});
+          if(error||!data)throw error||new Error('missing');visible=data.visible;rows=Array.isArray(data.items)?data.items:[];
+        }
+        if(!current())return;
+        if(!visible){list.innerHTML='<div class="profile-tab-empty">Раздел скрыт.</div>';return;}
+        const batch=rows.slice(0,30);
+        const normalized=await Promise.all(batch.map(async row=>{
+          const key=String(kind==='comments'?row.verse_key:row.id||'');
+          const match=/^(\d{1,2})\.(\d{1,3})\.(\d{1,3})(?:-(\d{1,3}))?$/.exec(key);
+          if(!match)return null;
+          const b=+match[1]-1,c=+match[2],v=+match[3],end=+(match[4]||match[3]);
+          if(!BOOKS[b]||c<1||c>BOOKS[b].c||v<1||end<v||end>200)return null;
+          let body=kind==='comments'?String(row.body||''):FEED_BY_ID.get(key)?.x||'';
+          if(!body&&kind!=='comments')try{const book=await loadBook(b);body=(book.c[c-1]||[]).slice(v-1,end).join(' ');}catch{}
+          return {b,c,v,end,ref:BOOKS[b].r+' '+c+':'+v+(end>v?'–'+end:''),body,date:row.created_at};
+        }));
+        if(!current())return;
+        if(!append)list.innerHTML='';
+        for(const it of normalized.filter(Boolean)){
+          const i=entries.push(it)-1;
+          list.insertAdjacentHTML('beforeend',`<button class="profile-activity-row" data-inline-index="${i}"><span><small>${esc(it.ref)}${it.date?' · '+esc(ago(it.date)):''}</small><b>${esc(it.body||'Открыть стих')}</b></span>${I.next}</button>`);
+        }
+        offset+=batch.length;
+        if(!entries.length)list.innerHTML='<div class="profile-tab-empty">'+(kind==='comments'?I.talk:kind==='saved'?I.bookmark:I.heart)+'<p>Здесь пока нет записей.</p></div>';
+        if(rows.length>30)pages.innerHTML='<button class="pill-btn" data-inline-more>Показать ещё</button>';
+      }catch{if(current()){if(!append)list.innerHTML='<p class="profile-post-empty">Не удалось загрузить раздел.</p>';pages.innerHTML='<button class="pill-btn" data-inline-retry>Повторить</button>';}}
+      finally{busy=false;}
+    }
+    container.addEventListener('click',e=>{
+      if(e.target.closest('[data-inline-more]'))return load(true);
+      if(e.target.closest('[data-inline-retry]'))return load(offset>0);
+      const b=e.target.closest('[data-inline-index]');if(!b)return;
+      const it=entries[+b.dataset.inlineIndex];if(it){openTab('bible');openChapter(it.b,it.c,[it.v,it.end]);}
+    });
+    load();
   }
 
   async function showProfileActivity(id, kind) {
@@ -526,24 +600,10 @@ const Social = (() => {
       load();
     });
   }
-  function renderSignedOut() {
-    el().innerHTML = `
-      <div class="page-head profile-page-title"><h1>Профиль</h1><button class="profile-menu" data-f="settings" aria-label="Настройки">${ICON.menu}</button></div>
-      <div class="p-head profile-hero">
-        <span class="ava guest" style="width:92px;height:92px">${ICON.person}</span>
-        <h1>Гость</h1>
-        <p>Прогресс и избранное хранятся на этом телефоне</p>
-      </div>
-      ${statsHTML()}
-      ${libraryHTML(false)}
-      <div class="p-card">
-        <div class="auth-ico">${ICON.people}</div>
-        <h2>Друзья</h2>
-        ${enabled ? `<p>Войдите, чтобы добавлять друзей, отправлять им стихи и сохранять прогресс в аккаунте — избранное, планы и серия не потеряются при смене телефона.</p>
-        <button class="btn-auth tg" data-f="login-tg">${ICON.tg}Войти через Telegram</button>
-        ${CFG.emailLogin ? `<button class="btn-auth" data-f="login-mail">${ICON.mail}Войти по почте</button>` : ''}`
-        : '<p>Скоро здесь можно будет добавлять друзей и отправлять им стихи.</p>'}
-      </div>`;
+  function renderSignedOut(){
+    if(ownTabUser!==null){ownTabUser=null;ownTab='posts';readingExpanded=false;readingSelected=null;}
+    el().innerHTML=profileHeader(null,true)+(enabled?'<div class="profile-guest-login"><button class="btn-auth tg" data-f="login-tg">'+ICON.tg+'Войти через Telegram</button>'+(CFG.emailLogin?'<button class="btn-auth" data-f="login-mail">'+ICON.mail+'Войти по почте</button>':'')+'</div>':'')+statsHTML()+tabsHTML(true,null,ownTab);
+    refreshProfileContent();
   }
 
   /* ---------------- вход через Telegram ---------------- */
@@ -834,6 +894,16 @@ const Social = (() => {
     else if (f === 'login-tg') loginTelegram();
     else if (f === 'reading-calendar') toggleReadingCalendar(b);
     else if (f === 'reading-day') selectReadingDay(b);
+    else if (f === 'profile-tab') selectProfileTab(b.dataset.kind);
+    else if (f === 'profile-verse') {
+      const it=S.saved.find(x=>x.id===b.dataset.id)||FEED_BY_ID.get(b.dataset.id);
+      if(it){openTab('bible');openChapter(it.b,it.c,it.v);}
+    }
+    else if (f === 'profile-remove-verse') {
+      if(publicProfile)return;
+      const it=S.saved.find(x=>x.id===b.dataset.id)||FEED_BY_ID.get(b.dataset.id);
+      if(it){if(b.dataset.kind==='saved'){if(isSaved(it.id))toggleSave(it,true);}else if(S.likes.has(it.id))toggleLike(null,it);refreshProfileContent();}
+    }
     else if (f === 'goal') { if (typeof Goal !== 'undefined') Goal.openSheet(); }
     else if (f === 'saved') { savedTab = 'saved'; openTab('saved'); }
     else if (f === 'liked') { savedTab = 'liked'; openTab('saved'); }
@@ -865,6 +935,13 @@ const Social = (() => {
       history.replaceState(null, '', location.pathname + location.hash);
     }
     el().addEventListener('click', onClick);
+    el().addEventListener('keydown',e=>{
+      const tab=e.target.closest('[data-f="profile-tab"]');
+      if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      const tabs=$('[data-f="profile-tab"]',el()),i=tabs.indexOf(tab);if(i<0)return;e.preventDefault();
+      const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+      tabs[next].focus();selectProfileTab(tabs[next].dataset.kind);
+    });
     if (!enabled) { render(); return; }
     hookStore();
     sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
@@ -918,7 +995,7 @@ const Social = (() => {
   const isTelegram = () => !!user?.user_metadata?.tg_id;
 
   return {
-    init, render, refreshReadingCard, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
+    init, render, refreshReadingCard, refreshProfileContent, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
     get friends() { return friends.map((x) => x.p); },
     get enabled() { return enabled; }, get sb() { return sb; }, get me() { return me; },
   };

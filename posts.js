@@ -5,6 +5,7 @@ const Posts = (() => {
   let items = new Map(), request = 0, savedIds = new Set(), resume = null;
   let route = { author: null, filter: 'all' }, offset = 0, more = false, loading = false;
   const PAGE = 20;
+  const inlineItems = new WeakMap();
   const draftKey = () => `postDraft:${Social.me?.id}`;
   const emptyDraft = () => ({ body: '', visibility: 'friends' });
   const show = () => $('#app').dataset.tab === 'posts' ? render() : openTab('posts');
@@ -114,7 +115,7 @@ const Posts = (() => {
           const latestDraft = store.get(`postDraft:${author}`, null);
           if (latestDraft?.verse?.id === it.id && latestDraft.body.trim() === body) store.set(`postDraft:${author}`, null);
           if (!form.isConnected) return;
-          closeSheet(); route = { author: null, filter: 'all' }; show(); toast('Пост опубликован');
+          closeSheet(); if ($('#app').dataset.tab === 'profile') Social.refreshProfileContent(); else { route = { author: null, filter: 'all' }; show(); } toast('Пост опубликован');
         } catch (error) { $('.post-error', form).textContent = errorText(error); }
         finally { form.dataset.sending = 'false'; button.disabled = false; button.textContent = 'Опубликовать'; }
       };
@@ -153,22 +154,35 @@ const Posts = (() => {
     return `<div class="post-empty"><span aria-hidden="true">${saved ? '◇' : '✧'}</span><h2>${saved ? 'Здесь будет то, что откликнулось' : own ? 'Ваша первая мысль' : route.author ? 'Публикаций пока нет' : 'Начните разговор'}</h2><p>${saved ? 'Нажмите «Сохранить» под постом — и он появится здесь, пока доступен вам.' : route.author ? 'Здесь появятся записи, которыми автор поделится с вами.' : 'Выберите стих и расскажите, что он значит для вас. В этой ленте будут ваши публикации и мысли друзей.'}</p>${saved ? '<button class="post-secondary" data-post-filter="all">К ленте</button>' : !route.author ? '<button class="post-primary" data-post-new>Создать первый пост</button>' : ''}</div>`;
   }
 
-  async function profilePreview(container, author) {
-    if (!container || !ready()) return;
-    const viewer = Social.me.id;
-    const current = () => container.isConnected && Social.me?.id === viewer;
-    try {
-      const { data, error } = await sb().from('posts').select('id,body,verse,created_at,visibility,art_id').eq('author', author).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(3);
-      if (!current()) return;
-      if (error) throw error;
-      if (!data?.length) {
-        container.innerHTML = '<div class="profile-post-empty">Пока нет публикаций.' + (viewer === author ? '<button data-post-new>Написать первую мысль</button>' : '') + '</div>'; return;
-      }
-      container.innerHTML = data.map(post => {
-        const art = ART_BY_ID.get(post.art_id);
-        return `<button class="profile-post-row" data-author-posts="${esc(author)}"><span class="profile-post-thumb"${art ? ` style="background-image:url('${esc(art.src)}')"` : ''}>${art ? '' : I.text}</span><span class="profile-post-copy"><b>${esc(post.body || post.verse?.x || '')}</b><small>${esc(post.verse?.r || '')} · ${esc(Social.ago(post.created_at))}${post.visibility === 'private' ? ' · Только я' : ''}</small></span>${I.next}</button>`;
-      }).join('');
-    } catch { if (current()) container.innerHTML = '<p class="profile-post-empty">Не удалось загрузить. Откройте все публикации, чтобы повторить.</p>'; }
+  function profileInline(container,author){
+    if(!container||!ready())return;
+    const viewer=Social.me.id,own=viewer===author;
+    let pageOffset=0,busy=false;
+    const records=new Map();inlineItems.set(container,records);container.dataset.profilePosts='true';
+    container.innerHTML=(own?'<button class="profile-new-post" data-post-new aria-label="Создать публикацию">'+I.text+'<span>Новая публикация</span><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>':'')+'<div class="profile-post-list"></div><div class="profile-activity-pages"></div>';
+    const list=$('.profile-post-list',container),pages=$('.profile-activity-pages',container);
+    const current=()=>container.isConnected&&Social.me?.id===viewer;
+    async function load(append=false){
+      if(busy)return;busy=true;
+      if(!append){pageOffset=0;records.clear();list.innerHTML='<p class="profile-post-empty">Загружаем публикации…</p>';}
+      pages.innerHTML='';
+      try{
+        const {data,error}=await sb().from('posts').select('*,post_comments(count),p:profiles!posts_author_fkey(id,display_name,username,avatar_color,avatar_url)').eq('author',author).order('created_at',{ascending:false}).order('id',{ascending:false}).range(pageOffset,pageOffset+PAGE);
+        if(error)throw error;if(!current())return;
+        const batch=(data||[]).slice(0,PAGE),ids=batch.map(p=>p.id);
+        let saved=new Set();
+        if(ids.length){const {data:marks,error:marksError}=await sb().from('post_saves').select('post_id').eq('user_id',viewer).in('post_id',ids);if(marksError)throw marksError;saved=new Set((marks||[]).map(x=>x.post_id));}
+        if(!current())return;
+        if(!append)list.innerHTML='';
+        batch.forEach(post=>{records.set(post.id,post);list.insertAdjacentHTML('beforeend',card(post,saved.has(post.id)));});
+        pageOffset+=batch.length;
+        if(!records.size)list.innerHTML='<div class="profile-tab-empty">'+I.text+'<p>Пока нет публикаций.</p></div>';
+        if((data||[]).length>PAGE)pages.innerHTML='<button class="pill-btn" data-profile-post-more>Показать ещё</button>';
+      }catch{if(current()){if(!append)list.innerHTML='<p class="profile-post-empty">Не удалось загрузить публикации.</p>';pages.innerHTML='<button class="pill-btn" data-profile-post-retry>Повторить</button>';}}
+      finally{busy=false;}
+    }
+    container.addEventListener('click',e=>{if(e.target.closest('[data-profile-post-more]'))load(true);else if(e.target.closest('[data-profile-post-retry]'))load(pageOffset>0);});
+    load();
   }
 
   async function render(author, onlySaved) {
@@ -299,7 +313,8 @@ const Posts = (() => {
       if (filter) { route = { author: null, filter: filter.dataset.postFilter }; return render(); }
       const button = e.target.closest('[data-post-action]'); if (!button) return;
       if (button.disabled || !ready()) return;
-      const post = items.get(button.closest('[data-post]').dataset.post); if (!post) return;
+      const inline = button.closest('[data-profile-posts]');
+      const post = (inline ? inlineItems.get(inline) : items)?.get(button.closest('[data-post]')?.dataset.post); if (!post) return;
       const action = button.dataset.postAction;
       if (action === 'profile') { resume = { user: Social.me.id, route: JSON.stringify(route) }; return Social.viewProfile(post.author); }
       if (action === 'chapter') { openTab('bible'); return openChapter(post.verse.b, post.verse.c, post.verse.v); }
@@ -314,7 +329,7 @@ const Posts = (() => {
           if (Social.me?.id !== userId) return;
           if (saved) savedIds.delete(post.id); else savedIds.add(post.id);
           button.setAttribute('aria-pressed', String(!saved)); button.setAttribute('aria-label', saved ? 'Сохранить пост' : 'Убрать из сохранённых'); $('span', button).textContent = saved ? 'Сохранить' : 'Сохранён';
-          if (saved && route.filter === 'saved') { button.closest('[data-post]').remove(); items.delete(post.id); offset = Math.max(0, offset - 1); if (!items.size) $('#post-list').innerHTML = emptyHTML(); }
+          if (!inline && saved && route.filter === 'saved') { button.closest('[data-post]').remove(); items.delete(post.id); offset = Math.max(0, offset - 1); if (!items.size) $('#post-list').innerHTML = emptyHTML(); }
         } finally { button.disabled = false; }
       }
       if (action === 'delete' && post.author === Social.me.id) {
@@ -326,7 +341,7 @@ const Posts = (() => {
               const { data, error } = await sb().from('posts').delete().eq('id', post.id).eq('author', Social.me.id).select('id');
               if (error) throw error;
               if (!data.length) throw new Error('Публикация уже удалена или недоступна');
-              closeSheet(); render(); toast('Пост удалён');
+              closeSheet(); if(inline)Social.refreshProfileContent();else render(); toast('Пост удалён');
             } catch (error) { $('.post-error', sheet).textContent = errorText(error); confirm.disabled = false; }
           };
         });
@@ -334,5 +349,5 @@ const Posts = (() => {
       } catch (error) { toast(errorText(error)); }
     });
   }
-  return { init, render, compose, profilePreview };
+  return { init, render, compose, profileInline };
 })();
