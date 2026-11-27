@@ -884,7 +884,7 @@ function renderMore() {
   const pct = Math.round(S.scale * 100);
   const off = offlineState === 'done' ? 'Скачана ✓'
     : offlineState === 'loading' ? `${offlineProgress}%` : 'Скачать';
-  const privacy = { saved: true, likes: true, comments: true, ...store.get('privacy', {}) };
+  const privacy = Social.privacySettings();
   $('#more').innerHTML = `
     <div class="page-head subpage-head"><button class="icon-btn" data-profile-back aria-label="Назад в профиль">${I.back}</button><div><h1>Настройки</h1><p>Профиль и приложение</p></div></div>
     <div class="group">
@@ -895,10 +895,10 @@ function renderMore() {
     </div>
     <div class="sec-title">Конфиденциальность профиля</div>
     <div class="group">
-      <div class="row"><div class="grow">Список друзей<small>Список и число друзей видны другим пользователям. Выключите, чтобы скрыть их.</small></div><button class="switch${Social.me?.friends_visible !== false ? ' on' : ''}" data-friends-privacy role="switch" aria-checked="${Social.me?.friends_visible !== false}" aria-label="Показывать список друзей" ${Social.me ? '' : 'disabled'}><i></i></button></div>
-      <div class="row"><div class="grow">Избранное<small>Показывать друзьям сохранённые места Писания</small></div><button class="switch${privacy.saved ? ' on' : ''}" data-privacy="saved" role="switch"><i></i></button></div>
-      <div class="row"><div class="grow">Лайки<small>Показывать друзьям понравившиеся стихи</small></div><button class="switch${privacy.likes ? ' on' : ''}" data-privacy="likes" role="switch"><i></i></button></div>
-      <div class="row"><div class="grow">Комментарии<small>Показывать друзьям ваши комментарии</small></div><button class="switch${privacy.comments ? ' on' : ''}" data-privacy="comments" role="switch"><i></i></button></div>
+      <div class="row"><div class="grow">Список друзей<small>Список и число друзей видны другим пользователям. Выключите, чтобы скрыть их.</small></div><button class="switch${privacy.friends ? ' on' : ''}" data-friends-privacy role="switch" aria-checked="${privacy.friends}" aria-label="Показывать список друзей" ${Social.me ? '' : 'disabled'}><i></i></button></div>
+      <div class="row"><div class="grow">Избранное<small>Показывать другим пользователям сохранённые места Писания</small></div><button class="switch${privacy.saved ? ' on' : ''}" data-privacy="saved" role="switch" aria-checked="${privacy.saved}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
+      <div class="row"><div class="grow">Лайки<small>Показывать другим пользователям понравившиеся стихи</small></div><button class="switch${privacy.likes ? ' on' : ''}" data-privacy="likes" role="switch" aria-checked="${privacy.likes}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
+      <div class="row"><div class="grow">Комментарии<small>Показывать список комментариев в профиле. Сами обсуждения остаются публичными.</small></div><button class="switch${privacy.comments ? ' on' : ''}" data-privacy="comments" role="switch" aria-checked="${privacy.comments}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
     </div>
     <div class="sec-title">Уведомления</div>
     <div class="group">
@@ -981,11 +981,13 @@ function initMore() {
       Comments.toggleNotify(); renderMore();
     } else if ((m = e.target.closest('[data-friends-privacy]'))) {
       m.disabled = true;
-      await Social.setFriendsVisible(Social.me?.friends_visible === false);
+      await Social.setFriendsVisible(!Social.privacySettings().friends);
       if ($('#app').dataset.tab === 'more') renderMore();
     } else if ((m = e.target.closest('[data-privacy]'))) {
-      const privacy = { saved: true, likes: true, comments: true, ...store.get('privacy', {}) };
-      privacy[m.dataset.privacy] = !privacy[m.dataset.privacy]; store.set('privacy', privacy); renderMore();
+      m.disabled = true;
+      const privacy = Social.privacySettings();
+      await Social.setPrivacy(m.dataset.privacy, !privacy[m.dataset.privacy]);
+      if ($('#app').dataset.tab === 'more') renderMore();
     } else if (e.target.closest('[data-remind]')) {
       Reminders.open();
     } else if (e.target.closest('[data-goal-open]')) {

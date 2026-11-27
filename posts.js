@@ -154,14 +154,15 @@ const Posts = (() => {
   }
 
   async function profilePreview(container, author) {
-    if (!container || !ready() || Social.me.id !== author) return;
-    const current = () => container.isConnected && Social.me?.id === author;
+    if (!container || !ready()) return;
+    const viewer = Social.me.id;
+    const current = () => container.isConnected && Social.me?.id === viewer;
     try {
       const { data, error } = await sb().from('posts').select('id,body,verse,created_at,visibility,art_id').eq('author', author).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(3);
       if (!current()) return;
       if (error) throw error;
       if (!data?.length) {
-        container.innerHTML = '<div class="profile-post-empty">Пока нет публикаций.<button data-post-new>Написать первую мысль</button></div>'; return;
+        container.innerHTML = '<div class="profile-post-empty">Пока нет публикаций.' + (viewer === author ? '<button data-post-new>Написать первую мысль</button>' : '') + '</div>'; return;
       }
       container.innerHTML = data.map(post => {
         const art = ART_BY_ID.get(post.art_id);
@@ -178,7 +179,7 @@ const Posts = (() => {
     ++request; items = new Map(); offset = 0; more = false; loading = false;
     root().scrollTop = 0;
     root().classList.toggle('author-posts-compact', !!route.author);
-    root().innerHTML = `${route.author ? '<button class="post-back" data-post-profile-back>← Назад в профиль</button>' : ''}<div class="post-page-head"><div><h1>${route.author ? (route.author === Social.me?.id ? 'Мои публикации' : 'Публикации автора') : 'Мысли друзей'}</h1><p>Стихи, которые объединяют. Мысли, которыми делятся.</p></div><button data-post-new class="post-primary">${I.text}<span>Создать пост</span></button></div>${!route.author ? `<div class="post-filters" role="group" aria-label="Публикации">${[['all','Лента'],['mine','Мои посты'],['saved','Сохранённые']].map(([key,label]) => `<button data-post-filter="${key}" aria-pressed="${route.filter === key}">${label}</button>`).join('')}</div>` : ''}<div id="post-list" aria-live="polite"></div><div id="post-pagination"></div>`;
+    root().innerHTML = `${route.author ? '<button class="post-back" data-post-profile-back>← Назад в профиль</button>' : ''}<div class="post-page-head"><div><h1>${route.author ? (route.author === Social.me?.id ? 'Мои публикации' : 'Публикации автора') : 'Мысли друзей'}</h1><p>Стихи, которые объединяют. Мысли, которыми делятся.</p></div>${!route.author || route.author === Social.me?.id ? `<button data-post-new class="post-primary">${I.text}<span>Создать пост</span></button>` : ''}</div>${!route.author ? `<div class="post-filters" role="group" aria-label="Публикации">${[['all','Лента'],['mine','Мои посты'],['saved','Сохранённые']].map(([key,label]) => `<button data-post-filter="${key}" aria-pressed="${route.filter === key}">${label}</button>`).join('')}</div>` : ''}<div id="post-list" aria-live="polite"></div><div id="post-pagination"></div>`;
     if (!ready()) { $('#post-list').innerHTML = '<div class="post-empty"><h2>Ближе к тем, кто вам дорог</h2><p>Войдите, чтобы читать мысли друзей, сохранять публикации и делиться своими.</p><button class="post-primary" data-post-login>Войти в профиль</button></div>'; return; }
     await loadPage(true);
   }

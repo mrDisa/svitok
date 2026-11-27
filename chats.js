@@ -4,6 +4,7 @@
    ограничен RLS-политиками из migrations/20261111130000_chats.sql. */
 const Chats = (() => {
   let active = null, chats = [], channel = null, replyTo = null, pendingOwnEvents = 0;
+  let chatQuery = '', chatQueryUser = null;
   const memberCache = new Map();
   let channelUser = null, requestedChat = null, bannerTimer;
   const received = new Set();
@@ -117,13 +118,32 @@ const Chats = (() => {
     else el().innerHTML = `<div class="page-head"><h1>Чаты</h1><p>Загружаем переписки…</p></div><div class="chat-loading"><i></i><i></i><i></i></div>`;
     try { await load(); if (active) return; if (requestedChat) { const id = requestedChat; requestedChat = null; await drawList(); await open(id); } else if (!cached.length || JSON.stringify(chats) !== cachedJSON) await drawList(); } catch (e) { if (!cached.length) el().innerHTML = '<div class="empty">Не удалось загрузить чаты.<br>Проверьте интернет и попробуйте снова.</div>'; }
   }
+  function filterChatList() {
+    const q = chatQuery.trim().toLocaleLowerCase('ru').replace(/^@/,'');
+    let shown = 0;
+    $$('.chat-row',el()).forEach(row=>{ row.hidden = !row.dataset.search.includes(q); if(!row.hidden)shown++; });
+    const empty = $('.chat-search-empty',el()); if(empty)empty.hidden = shown > 0 || !q;
+  }
   async function drawList() {
     clearEdgeParents(el());
+    const uid = me()?.id;
+    if(!uid)return;
+    if(chatQueryUser!==uid){chatQueryUser=uid;chatQuery='';}
     const rows = await Promise.all(chats.map(async (c) => ({ c, ms: await members(c.id) })));
-    el().innerHTML = `<div class="page-head"><h1>Чаты</h1><p>Только вы и ваши друзья</p></div><button class="chat-new" data-chat-new>${plus}Новый чат</button><div class="chat-list">${rows.length ? rows.map(({c,ms}) => {
-      const other = ms.find((x) => x.user_id !== me().id)?.p || me(); const unread = c.last && (!c.last_read_at || new Date(c.last.created_at) > new Date(c.last_read_at)) && c.last.sender !== me().id;
-      return `<button class="chat-row" style="--i:${rows.findIndex((x) => x.c.id === c.id)}" data-chat-open="${c.id}">${Social.avatar(c.kind === 'group' ? me() : other, 46)}<span class="grow"><b>${esc(title(c,ms))}</b><small>${c.last ? esc(c.last.body || 'Сообщение удалено') : 'Пока нет сообщений'}</small></span><time>${c.last ? fmt(c.last.created_at) : ''}</time>${unread ? '<i class="unread">•</i>' : ''}</button>`;
-    }).join('') : '<div class="hint-card">Здесь появятся ваши переписки. Начните диалог с другом.</div>'}</div>`;
+    if(me()?.id!==uid || active)return;
+    const oldInput=$('.chat-search input',el()), wasFocused=document.activeElement===oldInput && !!oldInput;
+    const caret=wasFocused?oldInput.selectionStart:null;
+    el().innerHTML = `<div class="page-head chat-list-head"><div><h1>Чаты</h1><p>Личные и групповые переписки</p></div><button class="chat-create-small" data-chat-new aria-label="Новый чат">${plus}</button></div>
+      ${rows.length?`<label class="chat-search">${I.search}<input type="search" placeholder="Поиск чатов" aria-label="Поиск чатов" value="${esc(chatQuery)}"></label>`:''}
+      <div class="chat-list">${rows.length ? rows.map(({c,ms},i) => {
+        const other = ms.find(x=>x.user_id!==uid)?.p || me();
+        const unread=c.last&&(!c.last_read_at||new Date(c.last.created_at)>new Date(c.last_read_at))&&c.last.sender!==uid;
+        const name=title(c,ms), search=(name+' '+(c.kind==='group'?'':other?.username||'')).toLocaleLowerCase('ru');
+        const avatarHTML=c.kind==='group'?'<span class="chat-group-avatar"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 3-5 6-5s5.4 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 2 5 5"/></svg></span>':Social.avatar(other,44);
+        return `<button class="chat-row${unread?' has-unread':''}" data-chat-open="${esc(c.id)}" data-search="${esc(search)}" aria-label="${esc(name+(unread?', непрочитанное сообщение':''))}">${avatarHTML}<span class="grow"><b>${esc(name)}</b><small>${c.last ? esc((c.last.sender===uid?'Вы: ':'')+(c.last.body||'Сообщение удалено')):'Пока нет сообщений'}</small></span><span class="chat-row-meta"><time>${c.last?fmt(c.last.created_at):''}</time>${unread?'<i class="unread" aria-hidden="true"></i>':''}</span></button>`;
+      }).join(''):'<div class="chat-empty-state">'+I.talk+'<h2>Начните разговор</h2><p>Здесь появятся ваши переписки с друзьями.</p><button class="pill-btn" data-chat-new>Новый чат</button></div>'}</div><p class="chat-search-empty" hidden>Ничего не найдено</p>`;
+    const input=$('.chat-search input',el());
+    if(input){input.oninput=()=>{chatQuery=input.value;filterChatList();};filterChatList();if(wasFocused){input.focus({preventScroll:true});try{input.setSelectionRange(caret,caret);}catch{}}}
   }
   async function open(id) {
     const uid = me()?.id;
@@ -137,7 +157,7 @@ const Chats = (() => {
     const list = (data || []).reverse(); const shown = new Set(list.map((m) => String(m.id))); const replyIds = [...new Set(list.map((m) => m.reply_to && String(m.reply_to)).filter((replyId) => replyId && !shown.has(replyId)))]; let replySources = [];
     if (replyIds.length) { const { data: sources } = await sb().from('chat_messages').select('*').in('id', replyIds); replySources = sources || []; }
     if (me()?.id !== uid || active?.id !== id) return;
-    el().innerHTML = `<div class="chat-head"><button class="icon-btn" data-chat-back>${back}</button>${Social.avatar(c.kind === 'group' ? me() : ms.find((x) => x.user_id !== me().id)?.p, 40)}<button class="grow chat-title" data-chat-info><b>${esc(name)}</b><small>${c.kind === 'group' ? `${ms.length} участников` : 'в сети недавно'}</small></button></div>${c.kind === 'group' ? `<div class="chat-members">${ms.map((x) => esc(x.p.display_name)).join(', ')}</div>` : ''}<div class="chat-stream">${messagesHTML(list, replySources)}</div><form class="chat-compose" id="chat-compose"><div class="reply-bar" hidden></div><input maxlength="2000" autocomplete="off" placeholder="Сообщение" aria-label="Сообщение"><button aria-label="Отправить">${send}</button></form>`;
+    el().innerHTML = `<div class="chat-head"><button class="icon-btn" data-chat-back aria-label="Назад к чатам">${back}</button>${Social.avatar(c.kind === 'group' ? me() : ms.find((x) => x.user_id !== me().id)?.p, 40)}<button class="grow chat-title" data-chat-info><b>${esc(name)}</b><small>${c.kind === 'group' ? `${ms.length} участников` : 'Личный чат'}</small></button></div>${c.kind === 'group' ? `<div class="chat-members">${ms.map((x) => esc(x.p.display_name)).join(', ')}</div>` : ''}<div class="chat-stream">${messagesHTML(list, replySources)}</div><form class="chat-compose" id="chat-compose"><div class="reply-bar" hidden></div><input maxlength="2000" autocomplete="off" placeholder="Сообщение" aria-label="Сообщение"><button aria-label="Отправить">${send}</button></form>`;
     $('input', el()).value = draft; updateReply();
     await sb().from('chat_members').update({ last_read_at: new Date().toISOString() }).eq('chat_id', id).eq('user_id', uid);
     const stream = $('.chat-stream', el()); if (stream) stream.scrollTop = stream.scrollHeight;
@@ -146,7 +166,7 @@ const Chats = (() => {
   function messagesHTML(list, replySources = []) {
     const byId = new Map([...list, ...replySources].map((m) => [String(m.id), m]));
     let prev = ''; return list.map((m) => { const d = day(m.created_at); const sep = d === prev ? '' : `<div class="chat-day">${d}</div>`; prev = d;
-      const mine = m.sender === me().id; const art = m.attachment?.verse_id && typeof artForId === 'function' ? artForId(m.attachment.verse_id) : null; const verse = m.attachment?.type === 'verse' ? `<div class="verse-share chat-verse-card"${art ? ` style="--verse-img:url('${art.src}')"` : ''}><p>${esc(m.attachment.text)}</p><b>${esc(m.attachment.ref)}</b></div>` : ''; const extra = m.attachment?.type === 'verse' && m.body === m.attachment.ref ? '' : m.body; const replied = m.reply_to ? byId.get(String(m.reply_to)) : null; const replyText = replied?.deleted_at ? 'Сообщение удалено' : replied?.body || replied?.attachment?.ref || 'Сообщение'; const replyAuthor = replied?.sender === me().id ? 'Вы' : 'Собеседник'; const reply = m.reply_to ? `<div class="reply-quote"><b>${replyAuthor}</b><span>${esc(replyText.slice(0, 90))}</span></div>` : ''; const meta = `<span class="meta">${fmt(m.created_at)}${mine ? '<span class="read-ticks" aria-label="Прочитано"><i></i><i></i></span>' : ''}</span>`;
+      const mine = m.sender === me().id; const art = m.attachment?.verse_id && typeof artForId === 'function' ? artForId(m.attachment.verse_id) : null; const verse = m.attachment?.type === 'verse' ? `<div class="verse-share chat-verse-card"${art ? ` style="--verse-img:url('${art.src}')"` : ''}><p>${esc(m.attachment.text)}</p><b>${esc(m.attachment.ref)}</b></div>` : ''; const extra = m.attachment?.type === 'verse' && m.body === m.attachment.ref ? '' : m.body; const replied = m.reply_to ? byId.get(String(m.reply_to)) : null; const replyText = replied?.deleted_at ? 'Сообщение удалено' : replied?.body || replied?.attachment?.ref || 'Сообщение'; const replyAuthor = replied?.sender === me().id ? 'Вы' : 'Собеседник'; const reply = m.reply_to ? `<div class="reply-quote"><b>${replyAuthor}</b><span>${esc(replyText.slice(0, 90))}</span></div>` : ''; const meta = `<span class="meta">${fmt(m.created_at)}${mine ? '<span class="read-ticks" aria-label="Отправлено"><i></i><i></i></span>' : ''}</span>`;
       if (m.deleted_at) return `${sep}<div class="bubble${mine ? ' mine' : ''} deleted" data-message="${m.id}">Сообщение удалено${meta}</div>`;
       if (verse && extra) return `${sep}<div class="bubble${mine ? ' mine' : ''} verse-message" data-message="${m.id}">${reply}${verse}</div><div class="bubble${mine ? ' mine' : ''}" data-message="${m.id}">${esc(extra)}${meta}</div>`;
       return `${sep}<div class="bubble${mine ? ' mine' : ''}${verse ? ' verse-message' : ''}" data-message="${m.id}">${reply}${verse}${extra ? esc(extra) : ''}${meta}</div>`;
