@@ -327,8 +327,8 @@ const Onboarding = (() => {
     () => `
       <div class="onb-hero onb-check">✓</div>
       <h1>Всё готово</h1>
-      <p>Ваша цель — <b>${Goal.versesWord(chosenGoal)} в день</b>. Прогресс виден в кружке слева вверху ленты: нажмите на него, чтобы посмотреть серию дней.</p>
-      <button class="onb-btn" data-finish>Открыть ленту</button>`,
+      <p>Ваша цель — <b>${Goal.versesWord(chosenGoal)} в день</b>. Прогресс виден в профиле и в кружке вверху ленты. Ежедневное чтение доступно на вкладке «Сегодня».</p>
+      <button class="onb-btn" data-finish>Начать чтение</button>`,
   ];
 
   function render() {

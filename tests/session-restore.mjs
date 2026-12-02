@@ -10,6 +10,7 @@ function account({session={user:{id:'alice'}},cached={id:'alice',display_name:'Ð
   const ctx=vm.createContext({
     localStorage:{getItem:()=>typeof session==='string'?session:JSON.stringify(session)},
     store:{get:(k,d)=>saved.get(k)??d,set:(k,v)=>saved.set(k,v)},
+    Daily:{identityChanged(){}},
     enabled:true,CFG:{},window:{supabase:{createClient:()=>sb}},location:{search:''},URLSearchParams,
     el:()=>({addEventListener(){}}),hookStore(){},onClick(){},
     render:()=>rendered.push(ctx.state().me?.id),Chats:{connect:()=>connections.push(ctx.state().me?.id)},

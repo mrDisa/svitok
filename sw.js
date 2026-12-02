@@ -1,6 +1,7 @@
 /* Service Worker «Свитка»: офлайн-работа без сервера.
    При каждом обновлении сайта увеличивайте VERSION, чтобы телефоны получили новую версию. */
-const VERSION = 'svitok-v89';
+// v95: ежедневное чтение, единый стиль и картины в планах.
+const VERSION = 'svitok-v95';
 const ART = 'svitok-art-v1'; // картины не меняются, кэш живёт между версиями
 const BIBLE = 'svitok-bible-v1'; // текст Библии не меняется, кэш живёт между версиями
 
@@ -8,6 +9,10 @@ const SHELL = [
   './',
   'index.html',
   'styles.css',
+  'daily.css',
+  'app-theme.css',
+  'daily.js',
+  'data/daily-readings.json',
   'config.js',
   'vendor/supabase-2.45.4.js',
   'social.js',

@@ -47,7 +47,7 @@ test('ручное посещение поддержки тоже исключа
 });
 test('отметка из аккаунта объединяется без возможности сбросить её в false',()=>{
   const social=fs.readFileSync(new URL('../social.js',import.meta.url),'utf8');
-  const ctx=vm.createContext({});vm.runInContext(social.slice(social.indexOf('  function mergeState('),social.indexOf('  function apply('))+'\nthis.merge=mergeState;',ctx);
+  const ctx=vm.createContext({Goal:{mergeStreak:()=>({})},Daily:{merge:()=>({})}});vm.runInContext(social.slice(social.indexOf('  function mergeState('),social.indexOf('  function apply('))+'\nthis.merge=mergeState;',ctx);
   assert.equal(ctx.merge({supportNoticeSeen:false},{supportNoticeSeen:true}).supportNoticeSeen,true);
   assert.equal(ctx.merge({supportNoticeSeen:true},{supportNoticeSeen:false}).supportNoticeSeen,true);
   assert.equal(ctx.merge({},{}).supportNoticeSeen,false);

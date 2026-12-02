@@ -1,0 +1,140 @@
+/* Общий язык интерфейса Свитка: тёплая палитра и минимум обрамлений.
+   Главный экран daily.css служит образцом; лендинг этим файлом не затрагивается. */
+#app {
+  --bg:#0f0e0c; --bg-2:#1a1815;
+  --text:#f3ede3; --muted:#aaa398; --faint:#92897c;
+  --gold:#d4a75c; --gold-2:#e9cf9c;
+  --line:rgba(243,237,227,.1); --surface:rgba(243,237,227,.03); --surface-2:rgba(243,237,227,.065);
+  --tab-h:calc(94px + var(--safe-b));
+}
+#app .scroller:not(#today) {padding:calc(var(--safe-t) + 25px) 20px calc(var(--tab-h) + 28px);background:var(--bg)}
+#app .page-head {margin:0 0 25px}
+#app .page-head h1,#app .chat-list-head h1 {font:400 1.8rem/1.2 var(--serif);letter-spacing:-.025em}
+#app .page-head p,#app .chat-list-head p {font-size:.875rem;line-height:1.6;color:var(--muted);margin:8px 0 0}
+#app .sec-title {font-size:.875rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text);margin:28px 0 13px}
+#app .subpage-head {margin:0 0 25px;gap:12px}
+#app .subpage-head .icon-btn {border:0;background:none;margin:0}
+#app .sub-head {top:calc(-1 * (var(--safe-t) + 25px));margin-top:calc(-1 * (var(--safe-t) + 25px));padding:calc(var(--safe-t) + 12px) 0 10px;gap:9px}
+#app .sub-head h1 {font-size:1.3rem;font-weight:400}
+#app .icon-btn {width:44px;height:44px;border-radius:10px}
+#app .icon-btn svg {width:22px;height:22px;stroke-width:1.7}
+#app :is(.group,.p-card,.chat-list,.reading-card,.profile-quick,.plan-hero,.plan-today,.hint-card) {border-radius:0;background:none;box-shadow:none;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#app .group {margin-bottom:20px}
+#app .row {padding:17px 0;gap:13px;font-size:.9375rem;line-height:1.5;min-height:60px}
+#app .row small {font-size:.8125rem;line-height:1.65;color:var(--muted);margin-top:5px}
+#app .row .val {font-size:.875rem}
+#app .row>svg {width:19px;height:19px;flex:none;color:var(--muted)}
+#app .size-ctl button {width:38px;min-height:38px;border-radius:8px;background:var(--surface-2)}
+#app .settings-logout {border-color:rgba(241,164,151,.15);background:none;box-shadow:none}
+#app .settings-logout .row {color:#efb6aa}
+#app .about {font-size:.8125rem;line-height:1.8;padding:0;margin-top:27px}
+/* Библия, поиск и планы чтения. */
+#app .continue {padding:17px 0;border-radius:0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:none}
+#app .continue small {font-size:.8125rem;font-weight:500;letter-spacing:0;text-transform:none;margin-bottom:7px}
+#app .continue b {font-size:1.125rem;line-height:1.5}
+#app .continue>svg {width:18px;height:18px}
+#app .book-list {gap:0 20px}
+#app .book-list button {min-height:70px;padding:15px 0;font-size:.9375rem;line-height:1.45;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0}
+#app .book-list small {font-size:.8125rem;line-height:1.5;color:var(--muted);margin-top:5px}
+#app .ch-grid button {border-radius:9px;background:var(--surface);font-size:1rem;font-weight:500;min-height:48px}
+#app .reader {font-size:calc(1.25rem * var(--scale));line-height:1.85;padding:5px 0;max-width:38em}
+#app .reader .v.sel {background:rgba(212,167,92,.2);text-decoration-color:var(--gold)}
+#app .ch-nav button {font-size:.875rem;line-height:1.5;min-height:48px}
+#app .bsearch,#app .chat-search {border-radius:10px;border:1px solid var(--line);background:var(--surface);min-height:46px}
+#app :is(.bsearch,.chat-search) input {font-size:1rem}
+#app .bs-item {padding:17px 0;border-radius:0;background:none;border:0;border-bottom:1px solid var(--line);font-size:.9375rem;line-height:1.7}
+#app .bs-ref {font-size:.8125rem;color:var(--gold-2)}
+#app .bs-scope {gap:16px}
+#app .bs-scope button {border-radius:0;border:0;border-bottom:2px solid transparent;background:none;padding:10px 0;font-size:.875rem;min-height:44px}
+#app .bs-scope button.on {background:none;border-bottom-color:var(--gold-2);color:var(--text)}
+#app .plan-strip {gap:13px;padding-bottom:8px}
+#app .plan-card {flex:0 0 164px;height:202px;min-height:202px;justify-content:flex-end;gap:8px;border-radius:11px;border:1px solid rgba(233,207,156,.16);background:linear-gradient(180deg,rgba(15,14,12,.04) 20%,rgba(15,14,12,.25) 45%,rgba(15,14,12,.94)),var(--img) center/cover;box-shadow:none;padding:17px;transition:border-color .16s,filter .16s}
+#app .plan-card:hover {border-color:rgba(233,207,156,.45);filter:brightness(1.07)}
+#app .plan-card b {font:400 1.125rem/1.3 var(--serif);color:#fff7e9;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+#app .plan-card span {font-size:.8125rem;font-weight:500;color:#e9cf9c;text-shadow:0 1px 5px #000}
+#app .plan-hero {padding:0;min-height:250px;border-radius:12px;border:1px solid rgba(233,207,156,.16);background:linear-gradient(180deg,rgba(15,14,12,.05) 15%,rgba(15,14,12,.9)),var(--img) center/cover}
+#app .plan-today {padding:22px 18px;min-height:125px;border-radius:11px;border:1px solid rgba(233,207,156,.16);background:linear-gradient(90deg,rgba(15,14,12,.92),rgba(15,14,12,.72) 55%,rgba(15,14,12,.3)),var(--img) center/cover}
+#app .plan-hero h2 {font:400 1.6rem/1.3 var(--serif)}
+#app .plan-tip,#app .plan-manage {font-size:.875rem;line-height:1.7}
+#app .pd {border-radius:0;border:0;border-bottom:1px solid var(--line);background:none}
+#app .btn-auth,#app .post-primary,#app .as-btn:not(.danger) {border-radius:9px;background:var(--gold-2);color:#20170c;min-height:48px;font-size:.9375rem;font-weight:600;box-shadow:none}
+/* Личные и общие экраны используют те же списки и размеры действий. */
+#app .p-card {padding:28px 0}
+#app .p-card h2 {font:400 1.55rem/1.3 var(--serif);margin:18px 0 12px}
+#app .p-card p {font-size:.9375rem;line-height:1.75;color:var(--muted)}
+#app .btn-auth.tg {background:var(--gold-2);color:#20170c}
+#app .profile-tiktok-hero h1 {font-size:1.8rem;line-height:1.2;font-weight:400}
+#app .profile-tiktok-hero .profile-identity p {font-size:.875rem;line-height:1.5}
+#app .profile-top-controls {margin-bottom:22px}
+#app .profile-quick {padding:0;margin:8px 0 24px}
+#app .profile-quick button {min-height:52px;font-size:.875rem}
+#app .reading-card {padding:22px 0}
+#app .reading-heading h2 {font-size:1rem;font-weight:500}
+#app .profile-post-list .post-card {border-radius:0;border:0;border-bottom:1px solid var(--line)}
+#app .profile-tab-empty {font-size:.875rem;line-height:1.7;min-height:150px}
+#app .chat-create-small {border:0;border-radius:9px;background:none;color:var(--gold-2);width:44px;height:44px}
+#app .chat-list {padding:0}
+#app .chat-list .chat-row {min-height:78px;padding:16px 0;background:none;border-radius:0}
+#app .chat-list .chat-row b {font-size:.9375rem;font-weight:600}
+#app .chat-list .chat-row small {font-size:.875rem;line-height:1.5}
+#app .chat-head {top:calc(-1 * (var(--safe-t) + 25px));margin:calc(-1 * (var(--safe-t) + 25px)) -20px 0;padding:calc(var(--safe-t) + 12px) 20px 12px;background:var(--bg);border-bottom:1px solid var(--line);border-radius:0}
+#app .chat-compose {border-radius:12px;border:1px solid var(--line);background:var(--bg-2);padding:7px;box-shadow:none}
+#app .chat-compose>button {border-radius:8px;color:var(--gold-2);background:var(--surface-2)}
+#app .bubble:not(.verse-message) {border-radius:12px;background:var(--surface-2);font-size:1rem;line-height:1.6}
+#app .bubble.mine:not(.verse-message) {background:#30271b}
+#app .post-card {border-radius:0;border:0;border-bottom:1px solid var(--line);background:none;margin-bottom:28px}
+#app .post-card>header {padding:16px 0}
+#app .post-card>footer {padding:10px 0 20px}
+#app .post-thought {padding:18px 0;font-size:1rem;line-height:1.75}
+#app .post-form textarea,#app .post-form select {border-radius:10px;font-size:1rem;line-height:1.7}
+#app .home-switch {border:0;border-bottom:1px solid var(--line);background:none;border-radius:0;padding:0;gap:18px}
+#app .home-switch button {border-radius:0;padding:10px 0;border-bottom:2px solid transparent;font-size:.875rem}
+#app .home-switch button.on {background:none;color:var(--text);border-bottom-color:var(--gold-2)}
+#app .sheet {background:var(--bg-2);border:1px solid var(--line);border-radius:20px 20px 0 0;box-shadow:0 -16px 60px rgba(0,0,0,.2)}
+#app .sheet h2 {font:400 1.5rem/1.3 var(--serif)}
+#app .sheet p {font-size:.9375rem;line-height:1.75}
+#app :is(button,a,input,textarea,select,summary):focus-visible {outline:2px solid var(--gold-2);outline-offset:3px}
+#app .toast {border-radius:10px;font-size:.875rem}
+/* Меню повторяет принцип Lumyboo: компактный док и выделенная иконка. */
+#app #tabbar {display:flex;left:50%;right:auto;transform:translateX(-50%);bottom:calc(12px + var(--safe-b));width:286px;max-width:calc(100% - 28px);height:64px;padding:8px;gap:4px;border:1px solid rgba(233,207,156,.16);border-radius:24px;background:rgba(26,24,21,.96);box-shadow:0 8px 30px rgba(0,0,0,.24);overflow:visible}
+#app #tabbar button {position:relative;display:grid;place-items:center;flex:1;min-width:44px;min-height:46px;height:46px;padding:0;gap:0;border-radius:16px;font-size:.875rem;color:var(--muted);background:none;transition:background .16s,color .16s,transform .16s}
+#app #tabbar button>svg {width:23px;height:23px;stroke-width:1.7}
+#app #tabbar button>span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#app #tabbar button.on {background:#393127;color:var(--gold-2);box-shadow:inset 0 0 0 1px rgba(233,207,156,.16)}
+#app #tabbar button.on>svg {stroke:var(--gold-2);stroke-width:1.9}
+#app #tabbar button:active {transform:scale(.94)}
+#app #tabbar .badge {position:absolute;top:2px;left:auto;right:1px;min-width:15px;height:15px;font-size:10px;padding:0 4px;box-shadow:0 0 0 2px var(--bg-2)}
+#app #tabbar .side-brand,#app #tabbar .side-foot {display:none}
+@media(hover:hover) {
+  #app #tabbar button:is(:hover,:focus-visible)::after {content:attr(aria-label);position:absolute;left:50%;bottom:calc(100% + 15px);transform:translateX(-50%);padding:7px 10px;background:#302a22;border:1px solid var(--line);border-radius:7px;font-size:.8125rem;line-height:1.5;white-space:nowrap;color:var(--text);pointer-events:none;z-index:40}
+}
+@media(max-width:1023px) {
+  #app .chat-compose {bottom:calc(var(--tab-h) + 8px);left:20px;right:20px}
+  #app .chat-stream {padding-bottom:calc(var(--tab-h) + 85px)}
+  #app .message-notice {bottom:calc(var(--tab-h) + 12px)}
+}
+@media(min-width:1024px) {
+  #app {--side:280px;--tab-h:26px}
+  #app .scroller:not(#today) {padding:40px max(36px,calc((100% - 640px)/2)) 70px}
+  #app .sub-head {top:-40px;margin-top:-40px;padding-top:24px}
+  #app .book-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+  #app #tabbar {display:grid;grid-template-columns:repeat(5,44px);align-content:center;justify-content:center;align-items:center;gap:8px;left:0;top:0;bottom:0;right:auto;transform:none;width:var(--side);max-width:none;height:auto;padding:28px 14px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--bg);box-shadow:none}
+  #app #tabbar .side-brand {display:flex;grid-column:1/-1;padding:0 0 28px;gap:10px;font-size:1.8rem;justify-content:center}
+  #app #tabbar .side-brand img {width:30px;height:30px;border-radius:8px}
+  #app #tabbar button {width:44px;margin:0;min-height:46px}
+  #app #tabbar .side-foot {display:block;grid-column:1/-1;margin:28px 0 0;padding:12px 0;text-align:center;border:0;border-radius:0;font-size:.8125rem;line-height:1.6}
+  #app .chat-head {top:-40px;margin:-40px 0 0;padding:24px 0 12px}
+  #app #tabbar button:is(:hover,:focus-visible)::after {top:calc(100% + 10px);bottom:auto}
+  #app #tabbar button:first-of-type::after {left:0;transform:none}
+  #app #tabbar button:last-of-type::after {left:auto;right:0;transform:none}
+  #app .chat-compose {left:calc(var(--side) + (100% - var(--side))/2);right:auto;transform:translateX(-50%);width:min(640px,calc(100% - var(--side) - 72px));bottom:24px}
+}
+@media(prefers-reduced-motion:reduce) {#app #tabbar button {transition:none}#app #tabbar button:active {transform:none}}
+
+/* В Библии живопись остаётся главным визуальным акцентом. */
+#app .bible-page-head {display:flex;align-items:center;justify-content:space-between;gap:20px}
+#app .bible-section-heading {display:flex;align-items:center;gap:13px;color:var(--gold-2);margin-top:30px}
+#app .bible-section-heading::after {content:'';height:1px;flex:1;background:linear-gradient(90deg,rgba(233,207,156,.18),transparent)}
+#app .bible-section-heading small {color:var(--muted);font-size:.75rem;font-weight:400}
+#app #bible-home .book-list button {padding-left:10px;border-left:1px solid rgba(233,207,156,.12)}
+#app #bible-home .book-list button:hover {border-left-color:var(--gold);background:rgba(212,167,92,.035);filter:none}

@@ -115,12 +115,12 @@ const Social = (() => {
     if (error) {
       if (error.status === 401 || error.status === 403) {
         user = null; me = null; friends = []; incoming = []; outgoing = [];
-        store.set('profileCache', null); Chats.connect(); render();
+        store.set('profileCache', null); Daily.identityChanged(); Chats.connect(); render();
       }
       throw error;
     }
     user = data.user || null;
-    if (!user) { me = null; store.set('profileCache', null); return; }
+    if (!user) { me = null; store.set('profileCache', null); Daily.identityChanged(); return; }
     const r = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
     if (r.error) throw r.error;
     me = r.data || null;
@@ -158,7 +158,9 @@ const Social = (() => {
   }
   async function refresh() {
     if (!sb) return;
+    const previousIdentity = me?.id;
     await loadMe();
+    if (previousIdentity !== me?.id) Daily.identityChanged();
     Chats.connect();
     if ($('#app').dataset.tab === 'chats') Chats.render();
     if ($('[data-view=profile]').classList.contains('on')) render();
@@ -175,10 +177,12 @@ const Social = (() => {
   let rawSet = null;          // исходный store.set (без отметки «есть изменения»)
   let dirty = false;
   let syncTimer = null;
+  let syncRevision = 0;
   let applying = false;
 
   function collect() {
     return {
+      devotions: Daily.collect(),
       supportNoticeSeen: store.get('supportNoticeSeen', false),
       v: 1, saved: store.get('saved', []), likes: store.get('likes', []), weights: store.get('weights', {}),
       goal: store.get('goal', null), day: store.get('day', null), streak: store.get('streak', null),
@@ -204,6 +208,7 @@ const Social = (() => {
     });
     return {
       v: 1,
+      devotions: Daily.merge(l.devotions, r.devotions),
       saved: [...savedMap.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)),
       likes: [...new Set([...(r.likes || []), ...(l.likes || [])])],
       weights: { ...(r.weights || {}), ...(l.weights || {}) },
@@ -215,6 +220,7 @@ const Social = (() => {
     applying = true;
     const set = rawSet || store.set;
     SYNC_KEYS.forEach((k) => { if (st[k] !== undefined && st[k] !== null) set(k, st[k]); });
+    Daily.apply(st.devotions);
     applying = false;
     S.saved = st.saved || [];
     S.likes = new Set(st.likes || []);
@@ -227,16 +233,37 @@ const Social = (() => {
   }
   async function push(state) {
     if (!me) return;
-    const { data, error } = await sb.from('user_state').upsert({ user_id: me.id, data: state || collect() }).select('updated_at').single();
-    if (error) return;
-    dirty = false;
-    (rawSet || store.set)('syncAt', data.updated_at);
-    (rawSet || store.set)('syncUser', me.id);
+    const owner = me.id, revision = syncRevision;
+    const snapshot = state || collect();
+    // Условное обновление не перезаписывает запись, изменённую другим устройством.
+    // При конфликте повторно читаем сервер и объединяем личные поля.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const remote = await sb.from('user_state').select('data, updated_at').eq('user_id', owner).maybeSingle();
+      if (owner !== me?.id) return;
+      if (remote.error) break;
+      const payload = { ...snapshot, devotions: Daily.merge(snapshot.devotions, remote.data?.data?.devotions) };
+      const query = remote.data
+        ? sb.from('user_state').update({ data: payload }).eq('user_id', owner).eq('updated_at', remote.data.updated_at)
+        : sb.from('user_state').insert({ user_id: owner, data: payload });
+      const result = await query.select('updated_at').maybeSingle();
+      if (owner !== me?.id) return;
+      if (result.error?.code === '23505' || (!result.error && !result.data)) continue;
+      if (result.error) break;
+      const wasApplying = applying; applying = true;
+      try { Daily.apply(payload.devotions); } finally { applying = wasApplying; }
+      if (revision === syncRevision) dirty = false;
+      Daily.synced(dirty ? 'Есть новые изменения для синхронизации.' : 'Синхронизировано с аккаунтом.');
+      (rawSet || store.set)('syncAt', result.data.updated_at);
+      (rawSet || store.set)('syncUser', owner);
+      return;
+    }
+    Daily.synced('Не удалось синхронизировать. Запись остаётся на устройстве.');
   }
   async function pull() {
     if (!me) return;
-    const { data, error } = await sb.from('user_state').select('data, updated_at').eq('user_id', me.id).maybeSingle();
-    if (error) return;
+    const owner = me.id;
+    const { data, error } = await sb.from('user_state').select('data, updated_at').eq('user_id', owner).maybeSingle();
+    if (owner !== me?.id || error) return;
     const local = collect();
     // впервые на этом устройстве (или другой аккаунт) — объединяем, чтобы ничего не потерять
     const firstHere = store.get('syncUser', null) !== me.id || !store.get('syncAt', null);
@@ -245,6 +272,9 @@ const Social = (() => {
     let result = local;
     if (firstHere || (dirty && remoteNewer)) result = mergeState(local, data.data);
     else if (remoteNewer) result = { ...data.data, streak: Goal.mergeStreak(local.streak, data.data.streak) };
+    // Личные чтения объединяются и после перезапуска с офлайн-изменениями.
+    const devotions = Daily.merge(local.devotions, data.data.devotions);
+    if (JSON.stringify(devotions) !== JSON.stringify(result.devotions)) result = { ...result, devotions };
     if (result !== local) apply(result);
     (rawSet || store.set)('syncAt', data.updated_at);
     (rawSet || store.set)('syncUser', me.id);
@@ -253,17 +283,22 @@ const Social = (() => {
   }
   function schedule() {
     dirty = true;
+    syncRevision++;
+    Daily.synced('Ожидает синхронизации.');
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => { push().catch(() => {}); }, 3000);
   }
   function hookStore() {
     if (rawSet) return;
     rawSet = store.set.bind(store);
-    store.set = (k, v) => { rawSet(k, v); if (!applying && me && SYNC_KEYS.includes(k)) schedule(); };
+    store.set = (k, v) => { const ok = rawSet(k, v); if (ok !== false && !applying && me && (SYNC_KEYS.includes(k) || k === `devotion:${me.id}`)) schedule(); return ok; };
     document.addEventListener('visibilitychange', () => {
       if (!me) return;
       if (document.hidden) { if (dirty) { clearTimeout(syncTimer); push().catch(() => {}); } }
       else pull().catch(() => {});
+    });
+    window.addEventListener('online', () => {
+      if (me) pull().then(() => { if (dirty) schedule(); }).catch(() => {});
     });
   }
 
@@ -988,6 +1023,7 @@ const Social = (() => {
     if (error) { toast('Не удалось выйти'); return; }
     me = null; user = null; friends = []; incoming = []; outgoing = []; inbox = [];
     store.set('profileCache', null);
+    Daily.identityChanged();
     Chats.connect();
     await Reminders.init();
     updateBadge(); openTab('profile'); render(); toast('Вы вышли из аккаунта');

@@ -102,7 +102,7 @@ const SupportPrompt = (() => {
     const usage = store.get('supportUsage', {});
     if (document.hidden || store.get('supportNoticeSeen', false) || !store.get('onboarded', false)) return false;
     if (!Number.isFinite(usage.firstUsedAt) || Date.now() - usage.firstUsedAt < WAIT || (usage.days || []).length < 2) return false;
-    if ($('#app').dataset.tab !== 'feed' || !$('#onb').hidden || !$('#dw').hidden || !$('#sheet').hidden) return false;
+    if (!['feed', 'today'].includes($('#app').dataset.tab) || !$('#onb').hidden || !$('#dw').hidden || !$('#sheet').hidden) return false;
     const el = dialog();
     if (typeof el?.showModal !== 'function' || !markSeen()) return false;
     el.showModal();

@@ -20,7 +20,7 @@ function worker({cached=new Map(),fetcher=async()=>new Response('new'),put=async
   };
 }
 test('документ, скрипты и стартовые данные открываются из текущего кэша без ожидания сети', async () => {
-  const paths=['index.html','styles.css','app.js','chats.js','social.js','vendor/supabase-2.45.4.js','data/feed.json','data/books.json','data/paintings.json'];
+  const paths=['index.html','styles.css','daily.css','app-theme.css','daily.js','data/daily-readings.json','app.js','chats.js','social.js','vendor/supabase-2.45.4.js','data/feed.json','data/books.json','data/paintings.json'];
   const cached=new Map(paths.map(path=>[path,new Response(path)]));
   const w=worker({cached,fetcher:()=>new Promise(()=>{})});
   assert.equal(await (await w.request('?pwa=1','navigate')).text(),'index.html');

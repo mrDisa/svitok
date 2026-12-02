@@ -56,7 +56,7 @@ function gradFor(id) {
 /* ---------- хранилище (только на этом телефоне) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem('svitok:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('svitok:' + k, JSON.stringify(v)); if (['day', 'streak', 'goal', 'plans'].includes(k)) Reminders.scheduleSync(); } catch { /* приватный режим */ } },
+  set(k, v) { try { localStorage.setItem('svitok:' + k, JSON.stringify(v)); if (['day', 'streak', 'goal', 'plans'].includes(k)) Reminders.scheduleSync(); return true; } catch { return false; } },
 };
 const S = {
   likes: new Set(store.get('likes', [])),
@@ -685,14 +685,14 @@ function renderBooks() {
   const book = (b, i) => `<button data-book="${i}">${esc(b.n)}<small>${b.c} ${plural(b.c, 'глава', 'главы', 'глав')}</small></button>`;
   const last = S.last && BOOKS[S.last.b] ? S.last : null;
   bibleEl().innerHTML = `
-    <div class="page-head"><h1>Библия</h1><p>Синодальный перевод</p></div>
+    <div class="page-head bible-page-head"><div><h1>Библия</h1><p>Синодальный перевод</p></div></div>
     ${Search.boxHTML()}
     <div id="bible-home">
     ${last ? `<button class="continue" data-continue><div><small>Продолжить чтение</small><b>${esc(BOOKS[last.b].n)}, глава ${last.c}</b></div>${I.next}</button>` : ''}
     ${Plans.sectionHTML()}
-    <div class="sec-title">Ветхий Завет</div>
+    <div class="sec-title bible-section-heading"><span>Ветхий Завет</span><small>${BOOKS.filter(b => !b.nt).length} книг</small></div>
     <div class="book-list">${BOOKS.map((b, i) => (b.nt ? '' : book(b, i))).join('')}</div>
-    <div class="sec-title">Новый Завет</div>
+    <div class="sec-title bible-section-heading"><span>Новый Завет</span><small>${BOOKS.filter(b => b.nt).length} книг</small></div>
     <div class="book-list">${BOOKS.map((b, i) => (b.nt ? book(b, i) : '')).join('')}</div>
     </div>`;
   bibleEl().scrollTop = 0;
@@ -719,13 +719,13 @@ async function openChapter(b, c, hl) {
   const el = bibleEl();
   const title = bk.r === 'Псалтирь' ? `Псалом ${c}` : `${bk.n}, глава ${c}`;
   el.innerHTML = `
-    <div class="sub-head"><button class="icon-btn" data-nav="${Plans.inPlan(b, c) ? 'plan' : Search.isFrom(b, c) ? 'search' : bk.c === 1 ? 'books' : 'chapters'}" aria-label="Назад">${I.back}</button><h1>${esc(title)}</h1></div>
+    <div class="sub-head"><button class="icon-btn" data-nav="${Daily.fromChapter(b, c) ? 'daily' : Plans.inPlan(b, c) ? 'plan' : Search.isFrom(b, c) ? 'search' : bk.c === 1 ? 'books' : 'chapters'}" aria-label="Назад">${I.back}</button><h1>${esc(title)}</h1></div>
     <div class="loading">Загрузка…</div>`;
   el.scrollTop = 0;
   S.last = { b, c }; store.set('last', S.last);
   let data;
   try { data = await loadBook(b); } catch {
-    $('.loading', el).textContent = 'Нет соединения. Глава ещё не скачана на телефон.';
+    $('.loading', el).innerHTML = `Нет соединения. Глава ещё не скачана на телефон.${Daily.chapterButton(b, c)}`;
     return;
   }
   if (bibleRoute.b !== b || bibleRoute.c !== c) return;
@@ -742,7 +742,8 @@ async function openChapter(b, c, hl) {
       <button data-go="${prev ? prev.join(',') : ''}" ${prev ? '' : 'disabled'}>← ${prev ? esc(chLabel(prev)) : ''}</button>
       <button data-go="${next ? next.join(',') : ''}" ${next ? '' : 'disabled'}>${next ? esc(chLabel(next)) : ''} →</button>
     </div>
-    ${Plans.readerBar(b, c)}`;
+    ${Plans.readerBar(b, c)}
+    ${Daily.chapterButton(b, c)}`;
   if (typeof Comments !== 'undefined') Comments.markChapter(b, c);
   if (hl) {
     const target = $(`.v[data-v="${h1}"]`, el);
@@ -799,7 +800,8 @@ function initBible() {
     else if ((m = t.closest('[data-ch]'))) openChapter(bibleRoute.b, +m.dataset.ch);
     else if ((m = t.closest('[data-continue]'))) openChapter(S.last.b, S.last.c);
     else if ((m = t.closest('[data-nav]'))) {
-      if (m.dataset.nav === 'books') renderBooks(); else renderChapters(bibleRoute.b);
+      if (m.dataset.nav === 'daily') openTab('today');
+      else if (m.dataset.nav === 'books') renderBooks(); else renderChapters(bibleRoute.b);
     } else if ((m = t.closest('[data-go]'))) {
       if (!m.dataset.go) return;
       const [b, c] = m.dataset.go.split(',').map(Number);
@@ -1106,7 +1108,11 @@ function openTab(name) {
   if (name !== 'bible') clearSelection();
   $('#app').dataset.tab = name;
   $$('.view').forEach((v) => v.classList.toggle('on', v.dataset.view === name));
-  $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name || (['more', 'support', 'saved'].includes(name) && b.dataset.tab === 'profile') || (name === 'posts' && b.dataset.tab === 'feed')));
+  $$('#tabbar button').forEach((b) => {
+    const active = b.dataset.tab === name || (['more', 'support', 'saved'].includes(name) && b.dataset.tab === 'profile') || (name === 'posts' && b.dataset.tab === 'feed');
+    b.classList.toggle('on', active);
+    if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   $('.topbar').classList.toggle('hidden', name !== 'feed' && name !== 'posts');
   $$('.home-header [data-home]').forEach(button => {
     const active = button.dataset.home === name;
@@ -1114,6 +1120,7 @@ function openTab(name) {
     button.setAttribute('aria-pressed', String(active));
   });
   $('#install-pill').hidden = name !== 'feed' || STANDALONE || Tg.inTg || S.pillHidden;
+  if (name === 'today') Daily.render();
   if (name === 'saved') renderSaved();
   if (name === 'chats') Chats.render();
   if (name === 'posts') Posts.render();
@@ -1147,6 +1154,7 @@ function initEdgeBack() {
       return;
     }
     if (e.target.closest('[data-book],[data-ch],[data-continue],[data-plan],[data-plan-read],[data-plan-day],[data-f="friends"],[data-f="friend-profile"]')) rememberEdgeParent(view);
+    if (e.target.closest('[data-daily="chapter"]')) rememberEdgeParent($('[data-view=bible]'), view);
     if (e.target.closest('[data-author-posts]') && view.dataset.view === 'profile') rememberEdgeParent($('#posts'), view);
     const profileChild = e.target.closest('[data-f="saved"],[data-f="liked"]');
     if (profileChild) rememberEdgeParent($('[data-view=saved]'), view);
@@ -1298,6 +1306,7 @@ async function startApp() {
   initMore();
   initEdgeBack();
   Support.init();
+  Daily.init();
   const socialReady = Social.init();
   Chats.init();
   Posts.init();
@@ -1319,7 +1328,10 @@ async function startApp() {
     const tab = location.hash.slice(1);
     openTab(tab);
     socialReady.then(() => { if ($('#app').dataset.tab === tab && tab === 'chats') { const id = new URLSearchParams(location.search).get('chat'); if (id) Chats.navigate(id); else Chats.render(); } });
-  } else if (!SupportPrompt.maybeShow()) DailyWord.maybeShow();
+  } else {
+    openTab('today');
+    SupportPrompt.maybeShow();
+  }
 
   $('#tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) openTab(b.dataset.tab); });
   $('#sheet-backdrop').addEventListener('click', closeSheet);

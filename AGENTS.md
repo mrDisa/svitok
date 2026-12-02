@@ -43,14 +43,21 @@ node --check app.js
 node --check comments.js
 node --check social.js
 
+# Existing regression tests and daily reading integrity/sync checks
+node --test tests/*.mjs
+node tools/test_daily.cjs
+
 # Whitespace/conflict check
 git diff --check
 ```
 
-- No configured build, linter, unit-test, or E2E-test command.
+- No configured build or linter. Node test files live in `tests/`; daily reading checks use a standalone Node runner. Browser verification is separate.
 - Deploy static files by pushing `main`; apply Supabase migrations separately in Supabase SQL Editor/CLI.
 
 ## Code Conventions
+
+- Product priorities and completion criteria live in `ROADMAP.md`. Work on one major roadmap task at a time through production UI/UX, implementation, appropriate verification, usability testing, fixes and release verification. Do not start the next task while the current one is incomplete. Report external blockers explicitly.
+- Record usability evidence in `docs/usability/`; distinguish developer walkthroughs and automated checks from sessions with real users. Never mark user testing complete without actual participants.
 
 - Plain global scripts; retain `index.html` script order. `comments.js` loads before `app.js` and calls app helpers only after startup.
 - UI strings and comments are Russian; use `const` by default, `let` only for reassignment.
