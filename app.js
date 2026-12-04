@@ -895,13 +895,14 @@ function renderMore() {
       <button class="row" data-feed-background><div class="grow">Фон ленты<small>${{art: 'Картины', black: 'Чёрный', color: 'Цветовой'}[feedBackground().mode]}</small></div>${I.next}</button>
       <button class="row" data-offline><div class="grow">Библия без интернета<small>Все 66 книг и картины на телефоне, около 14 МБ</small></div><span class="val">${off}</span></button>
     </div>
-    <div class="sec-title">Конфиденциальность профиля</div>
+    ${Social.me ? `<div class="sec-title">Конфиденциальность профиля</div>
     <div class="group">
       <div class="row"><div class="grow">Список друзей<small>Список и число друзей видны другим пользователям. Выключите, чтобы скрыть их.</small></div><button class="switch${privacy.friends ? ' on' : ''}" data-friends-privacy role="switch" aria-checked="${privacy.friends}" aria-label="Показывать список друзей" ${Social.me ? '' : 'disabled'}><i></i></button></div>
       <div class="row"><div class="grow">Избранное<small>Показывать другим пользователям сохранённые места Писания</small></div><button class="switch${privacy.saved ? ' on' : ''}" data-privacy="saved" role="switch" aria-checked="${privacy.saved}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
       <div class="row"><div class="grow">Лайки<small>Показывать другим пользователям понравившиеся стихи</small></div><button class="switch${privacy.likes ? ' on' : ''}" data-privacy="likes" role="switch" aria-checked="${privacy.likes}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
       <div class="row"><div class="grow">Комментарии<small>Показывать список комментариев в профиле. Сами обсуждения остаются публичными.</small></div><button class="switch${privacy.comments ? ' on' : ''}" data-privacy="comments" role="switch" aria-checked="${privacy.comments}" ${Social.me ? '' : 'disabled'}><i></i></button></div>
     </div>
+` : `<div class="guest-settings"><span class="guest-settings-label">Гостевой режим</span><h2>Настройте Свиток под себя</h2><p>Размер текста, оформление и чтение без интернета доступны без входа. Для общения с друзьями и настроек приватности нужен аккаунт.</p><button class="pill-btn" data-settings-login>Войти в профиль</button></div>`}
     <div class="sec-title">Уведомления</div>
     <div class="group">
       ${Reminders.settingsHTML()}
@@ -957,9 +958,13 @@ function openFeedBackground() {
 }
 function applyScale() { document.documentElement.style.setProperty('--scale', S.scale); }
 function initMore() {
+  // Настройки приложения доступны независимо от инициализации аккаунта.
+  $('#profile').addEventListener('click', e => {
+    if (e.target.closest('[data-f="settings"]')) openTab('more');
+  });
   $('#more').addEventListener('click', async (e) => {
     let m;
-    if (e.target.closest('[data-profile-back]')) { openTab('profile'); return; }
+    if (e.target.closest('[data-profile-back],[data-settings-login]')) { openTab('profile'); return; }
     if ((m = e.target.closest('[data-size]'))) {
       S.scale = Math.round(Math.max(0.8, Math.min(1.4, S.scale + 0.1 * +m.dataset.size)) * 10) / 10;
       store.set('scale', S.scale); applyScale(); renderMore();
@@ -1107,6 +1112,7 @@ function openTab(name) {
   closeSheet();
   if (name !== 'bible') clearSelection();
   $('#app').dataset.tab = name;
+  Chats.syncNavigation();
   $$('.view').forEach((v) => v.classList.toggle('on', v.dataset.view === name));
   $$('#tabbar button').forEach((b) => {
     const active = b.dataset.tab === name || (['more', 'support', 'saved'].includes(name) && b.dataset.tab === 'profile') || (name === 'posts' && b.dataset.tab === 'feed');

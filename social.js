@@ -944,7 +944,6 @@ const Social = (() => {
     else if (f === 'liked') { savedTab = 'liked'; openTab('saved'); }
     else if (f === 'comments') { if (me) showProfileActivity(me.id, 'comments'); else toast('Войдите, чтобы посмотреть свои комментарии'); }
     else if (f === 'public-activity') showProfileActivity(b.dataset.id,b.dataset.kind);
-    else if (f === 'settings') openTab('more');
     else if (f === 'login-mail') loginMail();
     else if (f === 'edit') editProfile();
     else if (f === 'add') addFriendSheet();
@@ -1031,7 +1030,7 @@ const Social = (() => {
   const isTelegram = () => !!user?.user_metadata?.tg_id;
 
   return {
-    init, render, refreshReadingCard, refreshProfileContent, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
+    init, render, addFriendSheet, refreshReadingCard, refreshProfileContent, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
     get friends() { return friends.map((x) => x.p); },
     get enabled() { return enabled; }, get sb() { return sb; }, get me() { return me; },
   };

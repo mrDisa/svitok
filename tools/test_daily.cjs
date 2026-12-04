@@ -50,7 +50,8 @@ test('Повреждённые записи отбрасываются; текс
 });
 test('Service Worker включает новые файлы и чтения в офлайн-оболочку', () => {
   for (const file of ['daily.js','daily.css','data/daily-readings.json']) assert.ok(read('sw.js').includes(`'${file}'`));
-  assert.match(read('sw.js'),/svitok-v95/);
+  const version = read('sw.js').match(/const VERSION = 'svitok-v(\d+)'/);
+  assert.ok(version && Number(version[1]) >= 95, 'Версия офлайн-оболочки должна включать ежедневное чтение');
 });
 
 // Настоящие функции collect/push/pull Social с подменённым транспортом Supabase.
@@ -82,7 +83,7 @@ function client(owner) {
   const Daily={ collect:()=>plain(records), merge, apply:v=>{records=merge(records,v);},synced:s=>{status=s;} };
   const store={get:(k,d)=>storage.has(k)?storage.get(k):d,set:(k,v)=>{storage.set(k,v);return true;}};
   const scope=vm.createContext({window:{},setTimeout,clearTimeout,Date,Map,Set,console,Daily,store,S:{},Goal:{mergeStreak:()=>({})},$:()=>fakeView});
-  const source=read('social.js').replace('    init, render, refreshReadingCard,','    __test: { push, pull, collect, configure: (transport, profile) => { sb=transport; me=profile; } },\n    init, render, refreshReadingCard,');
+  const source=read('social.js').replace('    init, render,','    __test: { push, pull, collect, configure: (transport, profile) => { sb=transport; me=profile; } },\n    init, render,');
   vm.runInContext(source+'\nthis.social=Social;',scope);
   scope.social.__test.configure(fakeSB(),{id:owner});
   return {api:scope.social.__test,set:v=>{records=v;},get:()=>records,status:()=>status};

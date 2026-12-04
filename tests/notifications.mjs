@@ -126,7 +126,8 @@ test('отключённые, прочитанные, удалённые соо�
 
 function foreground() {
   let callback, uid = 'bob', notices = [], acknowledges = [];
-  const app = { dataset: { tab: 'feed' } };
+  const app = { dataset: { tab: 'feed' }, classList: { toggle() {} } };
+  const tabbar = { hidden: false };
   const children = () => new Map(['small', 'b', '.message-notice-open', '.message-notice-close', '.message-notice-avatar'].map(key => [key, {}]));
   const doc = {
     hidden: false, documentElement: { classList: { contains: () => true } },
@@ -142,7 +143,7 @@ function foreground() {
   const ctx = vm.createContext({
     Social: social, Reminders: { messagesOn: () => enabled, acknowledge: async id => acknowledges.push(id) },
     document: doc, I: { talk: '<svg></svg>', next: '', close: '' }, esc: s => String(s),
-    $: (selector, parent) => selector === '#app' ? app : parent?.nodes?.get(selector),
+    $: (selector, parent) => selector === '#app' ? app : selector === '#tabbar' ? tabbar : parent?.nodes?.get(selector),
     setTimeout: () => 1, clearTimeout() {},
   });
   vm.runInContext(fs.readFileSync(new URL('../chats.js', import.meta.url), 'utf8') + '\nthis.chats = Chats;', ctx);

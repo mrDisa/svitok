@@ -33,9 +33,9 @@
 #app .continue small {font-size:.8125rem;font-weight:500;letter-spacing:0;text-transform:none;margin-bottom:7px}
 #app .continue b {font-size:1.125rem;line-height:1.5}
 #app .continue>svg {width:18px;height:18px}
-#app .book-list {gap:0 20px}
-#app .book-list button {min-height:70px;padding:15px 0;font-size:.9375rem;line-height:1.45;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0}
-#app .book-list small {font-size:.8125rem;line-height:1.5;color:var(--muted);margin-top:5px}
+#app .book-list {gap:8px}
+#app .book-list button {min-height:76px;padding:15px 14px;font-size:.9375rem;line-height:1.45;border:0;background:rgba(243,237,227,.025);border-radius:12px;transition:background .16s}
+#app .book-list small {font-size:.8125rem;line-height:1.5;color:var(--muted);margin-top:5px;font-weight:400}
 #app .ch-grid button {border-radius:9px;background:var(--surface);font-size:1rem;font-weight:500;min-height:48px}
 #app .reader {font-size:calc(1.25rem * var(--scale));line-height:1.85;padding:5px 0;max-width:38em}
 #app .reader .v.sel {background:rgba(212,167,92,.2);text-decoration-color:var(--gold)}
@@ -72,11 +72,18 @@
 #app .reading-heading h2 {font-size:1rem;font-weight:500}
 #app .profile-post-list .post-card {border-radius:0;border:0;border-bottom:1px solid var(--line)}
 #app .profile-tab-empty {font-size:.875rem;line-height:1.7;min-height:150px}
-#app .chat-create-small {border:0;border-radius:9px;background:none;color:var(--gold-2);width:44px;height:44px}
-#app .chat-list {padding:0}
-#app .chat-list .chat-row {min-height:78px;padding:16px 0;background:none;border-radius:0}
-#app .chat-list .chat-row b {font-size:.9375rem;font-weight:600}
-#app .chat-list .chat-row small {font-size:.875rem;line-height:1.5}
+#app .chat-create-small {border:0;border-radius:14px;background:var(--surface-2);color:var(--text);width:44px;height:44px;transition:background .16s}
+#app .chat-create-small svg {width:22px;height:22px;stroke-width:1.65}
+#app .chat-search {border:0;border-radius:12px;background:var(--surface-2);margin-bottom:12px}
+#app .chat-list {padding:0;border:0;overflow:visible}
+#app .chat-list .chat-row {min-height:84px;padding:16px 12px;gap:14px;border:0;background:none;border-radius:14px;transition:background .16s}
+#app .chat-list .chat-row b {font-size:.9375rem;font-weight:500;line-height:1.4}
+#app .chat-list .chat-row.has-unread b {font-weight:600}
+#app .chat-list .chat-row small {font-size:.875rem;line-height:1.5;color:var(--muted);margin-top:4px}
+#app .chat-list .chat-row .ava,#app .chat-group-avatar {border-radius:16px;background:var(--surface-2);color:var(--text);font-family:inherit;font-weight:500;box-shadow:none}
+#app .chat-list .chat-row time {font-size:.75rem;color:var(--muted)}
+#app .chat-list .chat-row .unread {width:6px;min-width:6px;height:6px;background:var(--text)}
+#app .chat-list .chat-row .chat-row-meta {justify-content:flex-start;padding-top:2px;gap:12px}
 #app .chat-head {top:calc(-1 * (var(--safe-t) + 25px));margin:calc(-1 * (var(--safe-t) + 25px)) -20px 0;padding:calc(var(--safe-t) + 12px) 20px 12px;background:var(--bg);border-bottom:1px solid var(--line);border-radius:0}
 #app .chat-compose {border-radius:12px;border:1px solid var(--line);background:var(--bg-2);padding:7px;box-shadow:none}
 #app .chat-compose>button {border-radius:8px;color:var(--gold-2);background:var(--surface-2)}
@@ -95,46 +102,75 @@
 #app .sheet p {font-size:.9375rem;line-height:1.75}
 #app :is(button,a,input,textarea,select,summary):focus-visible {outline:2px solid var(--gold-2);outline-offset:3px}
 #app .toast {border-radius:10px;font-size:.875rem}
-/* Меню повторяет принцип Lumyboo: компактный док и выделенная иконка. */
-#app #tabbar {display:flex;left:50%;right:auto;transform:translateX(-50%);bottom:calc(12px + var(--safe-b));width:286px;max-width:calc(100% - 28px);height:64px;padding:8px;gap:4px;border:1px solid rgba(233,207,156,.16);border-radius:24px;background:rgba(26,24,21,.96);box-shadow:0 8px 30px rgba(0,0,0,.24);overflow:visible}
-#app #tabbar button {position:relative;display:grid;place-items:center;flex:1;min-width:44px;min-height:46px;height:46px;padding:0;gap:0;border-radius:16px;font-size:.875rem;color:var(--muted);background:none;transition:background .16s,color .16s,transform .16s}
-#app #tabbar button>svg {width:23px;height:23px;stroke-width:1.7}
-#app #tabbar button>span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#app #tabbar button.on {background:#393127;color:var(--gold-2);box-shadow:inset 0 0 0 1px rgba(233,207,156,.16)}
-#app #tabbar button.on>svg {stroke:var(--gold-2);stroke-width:1.9}
-#app #tabbar button:active {transform:scale(.94)}
-#app #tabbar .badge {position:absolute;top:2px;left:auto;right:1px;min-width:15px;height:15px;font-size:10px;padding:0 4px;box-shadow:0 0 0 2px var(--bg-2)}
+/* Компактная навигация: иконки, свободное пространство и один активный акцент. */
+#app {--tab-h:calc(62px + var(--safe-b))}
+#app #tabbar {display:flex;align-items:center;left:0;right:0;bottom:0;width:100%;height:var(--tab-h);padding:0 max(8px,env(safe-area-inset-right,0px)) var(--safe-b) max(8px,env(safe-area-inset-left,0px));gap:0;border:0;border-top:1px solid rgba(243,237,227,.07);border-radius:0;background:#100f0e;box-shadow:none}
+#app #tabbar button {position:relative;display:grid;place-items:center;justify-content:center;flex:1;min-width:44px;min-height:56px;padding:0;gap:0;color:#96938e;touch-action:manipulation;isolation:isolate;transition:color .16s}
+#app #tabbar button>svg {width:25px;height:25px;stroke-width:1.65;transition:transform .16s}
+#app #tabbar button>span,#app #tabbar .side-brand>span,#app #tabbar .side-foot>span {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#app #tabbar button::before {content:'';position:absolute;z-index:-1;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);border-radius:14px;background:transparent;transition:background .16s}
+#app #tabbar button.on {color:#f3ede3;background:none}
+#app #tabbar button.on::before {background:rgba(243,237,227,.07)}
+#app #tabbar button.on>svg {stroke:currentColor;stroke-width:2.1}
+#app #tabbar button:active>svg {transform:scale(.92)}
+#app #tabbar button:focus-visible {outline-offset:-4px;border-radius:12px}
+#app #tabbar .badge {position:absolute;top:7px;left:calc(50% + 6px);right:auto;min-width:16px;height:16px;padding:0 4px;font-size:10px;box-shadow:0 0 0 2px #100f0e}
 #app #tabbar .side-brand,#app #tabbar .side-foot {display:none}
-@media(hover:hover) {
-  #app #tabbar button:is(:hover,:focus-visible)::after {content:attr(aria-label);position:absolute;left:50%;bottom:calc(100% + 15px);transform:translateX(-50%);padding:7px 10px;background:#302a22;border:1px solid var(--line);border-radius:7px;font-size:.8125rem;line-height:1.5;white-space:nowrap;color:var(--text);pointer-events:none;z-index:40}
-}
-@media(max-width:1023px) {
-  #app .chat-compose {bottom:calc(var(--tab-h) + 8px);left:20px;right:20px}
-  #app .chat-stream {padding-bottom:calc(var(--tab-h) + 85px)}
-  #app .message-notice {bottom:calc(var(--tab-h) + 12px)}
-}
+#app #tabbar[hidden] {display:none}
+#app.conversation {--tab-h:0px}
+#app.conversation #chats {display:flex;flex-direction:column;overflow:hidden;padding:0}
+#app.conversation .chat-head {position:relative;top:auto;margin:0;padding:calc(var(--safe-t) + 10px) 16px 10px;flex-shrink:0}
+#app.conversation .chat-members {padding:8px 20px;flex-shrink:0}
+#app.conversation .chat-stream {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px;scroll-padding-bottom:16px}
+#app.conversation .chat-compose {position:relative;left:auto;right:auto;bottom:auto;transform:none;width:auto;flex-shrink:0;margin:8px 12px calc(var(--safe-b) + 10px)}
+#app.conversation .chat-loading {flex:1}
+#app .chat-error {padding:24px 20px;color:var(--muted);line-height:1.6}
+#app .chat-error button {display:block;margin-top:16px;padding:12px 18px;border-radius:10px;background:var(--surface-2);color:var(--text)}
 @media(min-width:1024px) {
-  #app {--side:280px;--tab-h:26px}
+  #app {--side:88px;--tab-h:26px}
   #app .scroller:not(#today) {padding:40px max(36px,calc((100% - 640px)/2)) 70px}
   #app .sub-head {top:-40px;margin-top:-40px;padding-top:24px}
-  #app .book-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
-  #app #tabbar {display:grid;grid-template-columns:repeat(5,44px);align-content:center;justify-content:center;align-items:center;gap:8px;left:0;top:0;bottom:0;right:auto;transform:none;width:var(--side);max-width:none;height:auto;padding:28px 14px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--bg);box-shadow:none}
-  #app #tabbar .side-brand {display:flex;grid-column:1/-1;padding:0 0 28px;gap:10px;font-size:1.8rem;justify-content:center}
-  #app #tabbar .side-brand img {width:30px;height:30px;border-radius:8px}
-  #app #tabbar button {width:44px;margin:0;min-height:46px}
-  #app #tabbar .side-foot {display:block;grid-column:1/-1;margin:28px 0 0;padding:12px 0;text-align:center;border:0;border-radius:0;font-size:.8125rem;line-height:1.6}
-  #app .chat-head {top:-40px;margin:-40px 0 0;padding:24px 0 12px}
-  #app #tabbar button:is(:hover,:focus-visible)::after {top:calc(100% + 10px);bottom:auto}
-  #app #tabbar button:first-of-type::after {left:0;transform:none}
-  #app #tabbar button:last-of-type::after {left:auto;right:0;transform:none}
-  #app .chat-compose {left:calc(var(--side) + (100% - var(--side))/2);right:auto;transform:translateX(-50%);width:min(640px,calc(100% - var(--side) - 72px));bottom:24px}
+  #app .book-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #app #tabbar {flex-direction:column;align-items:center;top:0;right:auto;width:var(--side);height:auto;padding:28px 12px 20px;gap:12px;border:0;border-right:1px solid rgba(243,237,227,.07);background:var(--bg)}
+  #app #tabbar .side-brand {display:grid;place-items:center;width:48px;height:48px;padding:0;margin-bottom:24px}
+  #app #tabbar .side-brand img {width:32px;height:32px;border-radius:10px}
+  #app #tabbar button {flex:none;width:48px;min-height:48px;margin:0;padding:0;border-radius:14px}
+  #app #tabbar .side-foot {position:relative;display:grid;place-items:center;width:48px;height:48px;min-height:48px;margin-top:auto;padding:0;border:0;border-radius:14px;color:#96938e}
+  #app #tabbar .side-foot svg {width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.65}
+  #app #tabbar .side-foot:hover {color:var(--text);background:var(--surface-2)}
+  #app.conversation {--side:0px}
+  #app.conversation #chats {padding:0 max(24px,calc((100% - 760px)/2))}
 }
-@media(prefers-reduced-motion:reduce) {#app #tabbar button {transition:none}#app #tabbar button:active {transform:none}}
+@media(hover:hover) {
+  #app #tabbar button:hover {color:var(--text)}
+  #app #tabbar button:is(:hover,:focus-visible)::after {content:attr(aria-label);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#24211d;color:var(--text);font-size:.8125rem;line-height:1.4;white-space:nowrap;pointer-events:none}
+  @media(min-width:1024px) {#app #tabbar button:is(:hover,:focus-visible)::after {bottom:auto;left:calc(100% + 16px);top:50%;transform:translateY(-50%)}}
+}
+@media(prefers-reduced-motion:reduce) {#app #tabbar button,#app #tabbar button>svg,#app #tabbar button::before {transition:none}}
 
 /* В Библии живопись остаётся главным визуальным акцентом. */
 #app .bible-page-head {display:flex;align-items:center;justify-content:space-between;gap:20px}
-#app .bible-section-heading {display:flex;align-items:center;gap:13px;color:var(--gold-2);margin-top:30px}
-#app .bible-section-heading::after {content:'';height:1px;flex:1;background:linear-gradient(90deg,rgba(233,207,156,.18),transparent)}
-#app .bible-section-heading small {color:var(--muted);font-size:.75rem;font-weight:400}
-#app #bible-home .book-list button {padding-left:10px;border-left:1px solid rgba(233,207,156,.12)}
-#app #bible-home .book-list button:hover {border-left-color:var(--gold);background:rgba(212,167,92,.035);filter:none}
+#app .bible-section-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text);margin:32px 2px 14px;font-weight:500}
+#app .bible-section-heading::after {content:none}
+#app .bible-section-heading small {color:var(--muted);font-size:.8125rem;font-weight:400}
+#app #bible-home .book-list button {border:0}
+@media(hover:hover) {
+  #app #bible-home .book-list button:hover,#app .chat-list .chat-row:hover,#app .chat-create-small:hover {background:var(--surface-2);filter:none}
+}
+#app #bible-home .book-list button:active,#app .chat-list .chat-row:active {background:rgba(243,237,227,.09)}
+@media(prefers-reduced-motion:reduce) {#app .book-list button,#app .chat-list .chat-row,#app .chat-create-small {transition:none}}
+
+/* Шапка режимов не перекрывает заголовок и действия публикаций. */
+#app #posts.scroller {padding-top:calc(var(--safe-t) + 104px)}
+#app .chat-add-friend {display:block;width:100%;margin-top:24px}
+@media(max-width:600px) {
+  #app .post-page-head {flex-direction:column;align-items:stretch;gap:16px}
+  #app .post-page-head>div {flex:none;min-width:0;width:100%}
+  #app .post-page-head .post-primary {min-height:48px;font-size:.9375rem;padding:12px 16px}
+}
+
+#app .guest-settings {padding:24px 0;margin:8px 0 24px}
+#app .guest-settings-label {font-size:.8125rem;color:var(--muted)}
+#app .guest-settings h2 {margin:10px 0;font:400 1.3rem/1.35 var(--serif)}
+#app .guest-settings p {font-size:.875rem;line-height:1.7;color:var(--muted);margin:0 0 18px}
+#app .guest-settings button {min-height:44px;background:var(--surface-2);color:var(--text);border:0;border-radius:12px;padding:12px 18px}

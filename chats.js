@@ -4,11 +4,25 @@
    ограничен RLS-политиками из migrations/20261111130000_chats.sql. */
 const Chats = (() => {
   let active = null, chats = [], channel = null, replyTo = null, pendingOwnEvents = 0;
-  let chatQuery = '', chatQueryUser = null;
+  let chatQuery = '', chatQueryUser = null, openRequest = 0;
   const memberCache = new Map();
+  const drafts = new Map();
   let channelUser = null, requestedChat = null, bannerTimer;
   const received = new Set();
   const chatVisible = id => !document.hidden && $('#app').dataset.tab === 'chats' && active?.id === id;
+  function syncNavigation() {
+    const conversation = $('#app').dataset.tab === 'chats' && !!active;
+    $('#app').classList.toggle('conversation', conversation);
+    $('#tabbar').hidden = conversation;
+  }
+  function saveDraft() {
+    const input = $('input[maxlength="2000"]', el());
+    if (active && input) {
+      if (input.value) drafts.set(active.id, input.value); else drafts.delete(active.id);
+    }
+  }
+  function setActive(chat) { saveDraft(); openRequest++; active = chat; syncNavigation(); }
+  const backHeader = () => `<div class="chat-head"><button class="icon-btn" data-chat-back aria-label="Назад к чатам">${back}</button><b>Переписка</b></div>`;
   function dismissNotice() {
     clearTimeout(bannerTimer);
     document.querySelector('.message-notice')?.remove();
@@ -53,7 +67,7 @@ const Chats = (() => {
     if (channelUser === uid) return;
     if (channel) sb()?.removeChannel(channel);
     channel = null; channelUser = uid; received.clear(); dismissNotice();
-    active = null; requestedChat = null; memberCache.clear(); chats = [];
+    setActive(null); requestedChat = null; memberCache.clear(); drafts.clear(); chats = [];
     if (!uid) return;
     // Supabase отбирает события всех чатов по RLS пользователя, включая новые чаты.
     channel = sb().channel(`message-notices:${uid}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, payload => {
@@ -69,6 +83,7 @@ const Chats = (() => {
 
   const el = () => $('#chats');
   const icon = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  const compose = icon('<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M15 4l5 5M10 14l1-5 7-7 5 5-7 7-6 1z"/>');
   const plus = icon('<path d="M12 5v14M5 12h14"/>');
   const send = icon('<path d="M21 3 10 14m11-11-7 18-4-7-7-4z"/>');
   const back = icon('<path d="m15 5-7 7 7 7"/>');
@@ -107,11 +122,12 @@ const Chats = (() => {
   }
   async function render() {
     if (!canUse()) {
+      setActive(null);
       el().innerHTML = `<div class="page-head"><h1>Чаты</h1></div><div class="p-card"><div class="auth-ico">${I.talk}</div><h2>Общайтесь с друзьями</h2><p>Войдите в профиль, чтобы писать друзьям, создавать группы и получать уведомления о новых сообщениях.</p><button class="btn-auth tg" data-chat-login>Войти в профиль</button></div>`;
       return;
     }
     if (active && !requestedChat && $('[data-chat-back]', el())) return;
-    active = null;
+    setActive(null);
     const cached = store.get(`chatPreview:${me().id}`, []);
     const cachedJSON = JSON.stringify(cached);
     if (cached.length) { chats = cached; chats.forEach((c) => { if (c.members) memberCache.set(c.id, c.members); }); await drawList(); }
@@ -133,7 +149,7 @@ const Chats = (() => {
     if(me()?.id!==uid || active)return;
     const oldInput=$('.chat-search input',el()), wasFocused=document.activeElement===oldInput && !!oldInput;
     const caret=wasFocused?oldInput.selectionStart:null;
-    el().innerHTML = `<div class="page-head chat-list-head"><div><h1>Чаты</h1><p>Личные и групповые переписки</p></div><button class="chat-create-small" data-chat-new aria-label="Новый чат">${plus}</button></div>
+    el().innerHTML = `<div class="page-head chat-list-head"><div><h1>Чаты</h1><p>Личные и групповые переписки</p></div><button class="chat-create-small" data-chat-new aria-label="Новый чат" title="Новый чат">${compose}</button></div>
       ${rows.length?`<label class="chat-search">${I.search}<input type="search" placeholder="Поиск чатов" aria-label="Поиск чатов" value="${esc(chatQuery)}"></label>`:''}
       <div class="chat-list">${rows.length ? rows.map(({c,ms},i) => {
         const other = ms.find(x=>x.user_id!==uid)?.p || me();
@@ -148,20 +164,29 @@ const Chats = (() => {
   async function open(id) {
     const uid = me()?.id;
     const c = chats.find((v) => v.id === id); if (!c || !uid) return;
-    const draft = active?.id === id ? $('input', el())?.value || '' : '';
+    saveDraft();
+    const draft = drafts.get(id) || '';
     if (active?.id !== id) { replyTo = null; if ($('[data-chat-open]', el()) || $('.chat-list', el())) rememberEdgeParent(el()); }
-    active = c; el().innerHTML = `<div class="chat-loading"><i></i><i></i><i></i></div>`; const ms = await members(id); const name = title(c, ms);
-    const { data, error } = await sb().from('chat_messages').select('*').eq('chat_id', id).order('created_at', { ascending:false }).limit(50);
-    if (error) throw error;
-    if (me()?.id !== uid || active?.id !== id) return;
-    const list = (data || []).reverse(); const shown = new Set(list.map((m) => String(m.id))); const replyIds = [...new Set(list.map((m) => m.reply_to && String(m.reply_to)).filter((replyId) => replyId && !shown.has(replyId)))]; let replySources = [];
-    if (replyIds.length) { const { data: sources } = await sb().from('chat_messages').select('*').in('id', replyIds); replySources = sources || []; }
-    if (me()?.id !== uid || active?.id !== id) return;
-    el().innerHTML = `<div class="chat-head"><button class="icon-btn" data-chat-back aria-label="Назад к чатам">${back}</button>${Social.avatar(c.kind === 'group' ? me() : ms.find((x) => x.user_id !== me().id)?.p, 40)}<button class="grow chat-title" data-chat-info><b>${esc(name)}</b><small>${c.kind === 'group' ? `${ms.length} участников` : 'Личный чат'}</small></button></div>${c.kind === 'group' ? `<div class="chat-members">${ms.map((x) => esc(x.p.display_name)).join(', ')}</div>` : ''}<div class="chat-stream">${messagesHTML(list, replySources)}</div><form class="chat-compose" id="chat-compose"><div class="reply-bar" hidden></div><input maxlength="2000" autocomplete="off" placeholder="Сообщение" aria-label="Сообщение"><button aria-label="Отправить">${send}</button></form>`;
-    $('input', el()).value = draft; updateReply();
-    await sb().from('chat_members').update({ last_read_at: new Date().toISOString() }).eq('chat_id', id).eq('user_id', uid);
-    const stream = $('.chat-stream', el()); if (stream) stream.scrollTop = stream.scrollHeight;
-
+    setActive(c);
+    const request = openRequest;
+    el().innerHTML = backHeader() + `<div class="chat-loading" role="status" aria-label="Загрузка переписки"><i></i><i></i><i></i></div>`;
+    try {
+      const ms = await members(id); const name = title(c, ms);
+      const { data, error } = await sb().from('chat_messages').select('*').eq('chat_id', id).order('created_at', { ascending:false }).limit(50);
+      if (error) throw error;
+      if (me()?.id !== uid || active?.id !== id || request !== openRequest) return;
+      const list = (data || []).reverse(); const shown = new Set(list.map((m) => String(m.id))); const replyIds = [...new Set(list.map((m) => m.reply_to && String(m.reply_to)).filter((replyId) => replyId && !shown.has(replyId)))]; let replySources = [];
+      if (replyIds.length) { const { data: sources } = await sb().from('chat_messages').select('*').in('id', replyIds); replySources = sources || []; }
+      if (me()?.id !== uid || active?.id !== id || request !== openRequest) return;
+      el().innerHTML = `<div class="chat-head"><button class="icon-btn" data-chat-back aria-label="Назад к чатам">${back}</button>${Social.avatar(c.kind === 'group' ? me() : ms.find((x) => x.user_id !== me().id)?.p, 40)}<button class="grow chat-title" data-chat-info><b>${esc(name)}</b><small>${c.kind === 'group' ? `${ms.length} участников` : 'Личный чат'}</small></button></div>${c.kind === 'group' ? `<div class="chat-members">${ms.map((x) => esc(x.p.display_name)).join(', ')}</div>` : ''}<div class="chat-stream">${messagesHTML(list, replySources)}</div><form class="chat-compose" id="chat-compose"><div class="reply-bar" hidden></div><input maxlength="2000" autocomplete="off" placeholder="Сообщение" aria-label="Сообщение"><button aria-label="Отправить">${send}</button></form>`;
+      $('input', el()).value = draft; updateReply();
+      await sb().from('chat_members').update({ last_read_at: new Date().toISOString() }).eq('chat_id', id).eq('user_id', uid);
+      const stream = $('.chat-stream', el()); if (stream) stream.scrollTop = stream.scrollHeight;
+    } catch (error) {
+      if (me()?.id !== uid || active?.id !== id || request !== openRequest) return;
+      el().innerHTML = backHeader() + `<div class="chat-error" role="status">Не удалось загрузить переписку. Проверьте подключение.<button data-chat-retry>Попробовать снова</button></div>`;
+      $('[data-chat-retry]', el()).onclick = () => open(id);
+    }
   }
   function messagesHTML(list, replySources = []) {
     const byId = new Map([...list, ...replySources].map((m) => [String(m.id), m]));
@@ -182,7 +207,13 @@ const Chats = (() => {
       if (error) throw error;
       if (!loadingSheet.isConnected || loadingSheet.hidden || me()?.id !== owner) return;
       const friends = (fr || []).map((f) => f.requester === owner ? f.ad : f.rq).filter(Boolean);
-      openSheet(`<h2>Новый чат</h2><p class="sheet-text">Выберите друга или создайте группу. Писать могут только друзья.</p><button class="chat-new" data-chat-group>${plus}Создать группу</button><div class="group">${friends.map((p) => `<button class="row person" data-chat-direct="${p.id}">${Social.avatar(p)}<span class="grow"><b>${esc(p.display_name)}</b><small>@${esc(p.username)}</small></span></button>`).join('') || '<div class="hint-card">Сначала добавьте друзей в профиле.</div>'}</div><p class="sheet-text small" data-chat-create-status role="status"></p>`, (sheet) => { sheet.onclick = (e) => { if (creating) return; const direct = e.target.closest('[data-chat-direct]'); if (direct) createDirect(direct.dataset.chatDirect); if (e.target.closest('[data-chat-group]')) groupSheet(friends); }; });
+      if (!friends.length) {
+        openSheet(`<h2>Начните с друга</h2><p class="sheet-text">Найдите друга по имени или нику и отправьте заявку. Когда он её примет, вы сможете переписываться и создавать общие чаты.</p><button class="btn-auth chat-add-friend" data-chat-add-friend>Найти друга</button>`, sheet => {
+          $('[data-chat-add-friend]', sheet).onclick = () => Social.addFriendSheet();
+        });
+        return;
+      }
+      openSheet(`<h2>Новый чат</h2><p class="sheet-text">Выберите друга или создайте группу. Писать могут только друзья.</p><button class="chat-new" data-chat-group>${plus}Создать группу</button><div class="group">${friends.map((p) => `<button class="row person" data-chat-direct="${p.id}">${Social.avatar(p)}<span class="grow"><b>${esc(p.display_name)}</b><small>@${esc(p.username)}</small></span></button>`).join('')}</div><p class="sheet-text small" data-chat-create-status role="status"></p>`, (sheet) => { sheet.onclick = (e) => { if (creating) return; const direct = e.target.closest('[data-chat-direct]'); if (direct) createDirect(direct.dataset.chatDirect); if (e.target.closest('[data-chat-group]')) groupSheet(friends); }; });
     } catch (error) {
       if (!loadingSheet.isConnected || loadingSheet.hidden) return;
       openSheet('<h2>Новый чат</h2><p class="sheet-text" role="alert">Не удалось загрузить друзей. Проверьте подключение.</p><div class="sheet-actions"><button class="wide" data-chat-retry>Повторить</button></div>', sheet => { $('[data-chat-retry]', sheet).onclick = newChat; });
@@ -209,7 +240,7 @@ const Chats = (() => {
       if (!chats.some(chat => chat.id === id)) throw new Error('chat_not_loaded');
       if (me()?.id !== owner) return false;
       if (sheet.isConnected && !sheet.hidden) closeSheet();
-      active = null;
+      setActive(null);
       await drawList();
       await open(id);
       return true;
@@ -263,7 +294,7 @@ const Chats = (() => {
   function setReply(b) { if (!b?.dataset.message || b.classList.contains('deleted')) return; replyTo={id:b.dataset.message,text:b.innerText.slice(0,90)}; updateReply(); }
   function messageMenu(b) { if (!b?.dataset.message || b.classList.contains('deleted')) return; const mine=b.classList.contains('mine'); openSheet(`<h2>Сообщение</h2><div class="sheet-actions"><button class="wide" data-chat-reply>Ответить</button>${mine ? '<button class="wide danger" data-chat-delete>Удалить</button>' : ''}<button class="wide" data-close-sheet>Отмена</button></div>`, (sheet)=>sheet.onclick=(e)=>{if(e.target.closest('[data-close-sheet]'))return closeSheet();if(e.target.closest('[data-chat-reply]')){setReply(b);return closeSheet();}if(mine&&e.target.closest('[data-chat-delete]')){closeSheet();remove(b.dataset.message);}}); }
   async function remove(id) { openSheet(`<h2>Удалить сообщение?</h2><p class="sheet-text">Оно исчезнет у всех участников чата.</p><div class="sheet-actions"><button class="danger" data-confirm-delete>Удалить у всех</button><button class="wide" data-close-sheet>Отмена</button></div>`, (sheet)=>sheet.onclick=async(e)=>{if(e.target.closest('[data-close-sheet]'))return closeSheet();if(e.target.closest('[data-confirm-delete]')){const {error}=await sb().from('chat_messages').update({deleted_at:new Date().toISOString(),body:''}).eq('id',id).eq('sender',me().id);if(error)toast('Не удалось удалить');closeSheet();open(active.id);}}); }
-  function init() { let listHold=null, listHeld=false; const cancelListHold=()=>{if(listHold)clearTimeout(listHold);listHold=null;}; const closestMessage=(y)=>[...$$('.chat-stream .bubble[data-message]',el())].sort((a,b)=>Math.abs((a.getBoundingClientRect().top+a.getBoundingClientRect().bottom)/2-y)-Math.abs((b.getBoundingClientRect().top+b.getBoundingClientRect().bottom)/2-y))[0]; el().addEventListener('click',(e)=>{if(e.target.closest('[data-chat-login]'))return openTab('profile');if(e.target.closest('[data-chat-new]'))return newChat();if(e.target.closest('[data-chat-back]')){active=null;return drawList();}if(e.target.closest('[data-chat-info]'))return info();if(e.target.closest('[data-reply-cancel]')){replyTo=null;return updateReply();}const b=e.target.closest('[data-chat-open]');if(b&&!listHeld)return open(b.dataset.chatOpen);listHeld=false;}); el().addEventListener('submit',(e)=>{if(e.target.id==='chat-compose'){e.preventDefault();sendMessage(e.target);}}); let start=null, holdTimer=null, held=false; const cancelHold=()=>{if(holdTimer)clearTimeout(holdTimer);holdTimer=null;}; const resetSwipe=(b)=>{b?.classList.remove('swiping');if(b)b.style.transform='';}; el().addEventListener('touchstart',(e)=>{const row=e.target.closest('[data-chat-open]');if(row){listHeld=false;listHold=setTimeout(()=>{listHeld=true;chatMenu(row.dataset.chatOpen);},550);return;}const direct=e.target.closest('.bubble[data-message]');if(!direct&&!e.target.closest('.chat-stream'))return;const b=direct||closestMessage(e.touches[0].clientY);if(!b)return;held=false;start={x:e.touches[0].clientX,y:e.touches[0].clientY,b,direct:!!direct};if(direct)holdTimer=setTimeout(()=>{held=true;messageMenu(b);},550);},{passive:true});el().addEventListener('touchmove',(e)=>{cancelListHold();if(!start)return;const dx=e.touches[0].clientX-start.x,dy=e.touches[0].clientY-start.y;if(Math.abs(dy)>12||dx>0){resetSwipe(start.b);cancelHold();return;}if(dx<-6){cancelHold();start.b.classList.add('swiping');start.b.style.transform=`translateX(${Math.max(dx*.42,-42)}px)`;}},{passive:true});el().addEventListener('touchend',(e)=>{cancelListHold();cancelHold();if(start){const dx=e.changedTouches[0].clientX-start.x;const b=start.b;resetSwipe(b);if(!held&&dx<-55){setReply(b);b.classList.add('reply-selected');setTimeout(()=>b.classList.remove('reply-selected'),320);}}start=null;},{passive:true});el().addEventListener('touchcancel',()=>{cancelListHold();cancelHold();resetSwipe(start?.b);start=null;},{passive:true});el().addEventListener('contextmenu',(e)=>{const row=e.target.closest('[data-chat-open]');if(row){e.preventDefault();return chatMenu(row.dataset.chatOpen);}const b=e.target.closest('.bubble');if(!b?.dataset.message)return;e.preventDefault();messageMenu(b);}); document.addEventListener('visibilitychange',()=>{if(document.hidden)dismissNotice();else if(active&&chatVisible(active.id))open(active.id);}); }
+  function init() { let listHold=null, listHeld=false; const cancelListHold=()=>{if(listHold)clearTimeout(listHold);listHold=null;}; const closestMessage=(y)=>[...$$('.chat-stream .bubble[data-message]',el())].sort((a,b)=>Math.abs((a.getBoundingClientRect().top+a.getBoundingClientRect().bottom)/2-y)-Math.abs((b.getBoundingClientRect().top+b.getBoundingClientRect().bottom)/2-y))[0]; el().addEventListener('click',(e)=>{if(e.target.closest('[data-chat-login]'))return openTab('profile');if(e.target.closest('[data-chat-new]'))return newChat();if(e.target.closest('[data-chat-back]')){setActive(null);return drawList().then(() => $('[data-chat-open]', el())?.focus({preventScroll:true}));}if(e.target.closest('[data-chat-info]'))return info();if(e.target.closest('[data-reply-cancel]')){replyTo=null;return updateReply();}const b=e.target.closest('[data-chat-open]');if(b&&!listHeld)return open(b.dataset.chatOpen);listHeld=false;}); el().addEventListener('submit',(e)=>{if(e.target.id==='chat-compose'){e.preventDefault();sendMessage(e.target);}}); let start=null, holdTimer=null, held=false; const cancelHold=()=>{if(holdTimer)clearTimeout(holdTimer);holdTimer=null;}; const resetSwipe=(b)=>{b?.classList.remove('swiping');if(b)b.style.transform='';}; el().addEventListener('touchstart',(e)=>{const row=e.target.closest('[data-chat-open]');if(row){listHeld=false;listHold=setTimeout(()=>{listHeld=true;chatMenu(row.dataset.chatOpen);},550);return;}const direct=e.target.closest('.bubble[data-message]');if(!direct&&!e.target.closest('.chat-stream'))return;const b=direct||closestMessage(e.touches[0].clientY);if(!b)return;held=false;start={x:e.touches[0].clientX,y:e.touches[0].clientY,b,direct:!!direct};if(direct)holdTimer=setTimeout(()=>{held=true;messageMenu(b);},550);},{passive:true});el().addEventListener('touchmove',(e)=>{cancelListHold();if(!start)return;const dx=e.touches[0].clientX-start.x,dy=e.touches[0].clientY-start.y;if(Math.abs(dy)>12||dx>0){resetSwipe(start.b);cancelHold();return;}if(dx<-6){cancelHold();start.b.classList.add('swiping');start.b.style.transform=`translateX(${Math.max(dx*.42,-42)}px)`;}},{passive:true});el().addEventListener('touchend',(e)=>{cancelListHold();cancelHold();if(start){const dx=e.changedTouches[0].clientX-start.x;const b=start.b;resetSwipe(b);if(!held&&dx<-55){setReply(b);b.classList.add('reply-selected');setTimeout(()=>b.classList.remove('reply-selected'),320);}}start=null;},{passive:true});el().addEventListener('touchcancel',()=>{cancelListHold();cancelHold();resetSwipe(start?.b);start=null;},{passive:true});el().addEventListener('contextmenu',(e)=>{const row=e.target.closest('[data-chat-open]');if(row){e.preventDefault();return chatMenu(row.dataset.chatOpen);}const b=e.target.closest('.bubble');if(!b?.dataset.message)return;e.preventDefault();messageMenu(b);}); document.addEventListener('visibilitychange',()=>{if(document.hidden)dismissNotice();else if(active&&chatVisible(active.id))open(active.id);}); }
   function updateReply(){const bar=$('.reply-bar',el());if(!bar)return;bar.hidden=!replyTo;bar.innerHTML=replyTo?`<span>↩ ${esc(replyTo.text)}</span><button type="button" data-reply-cancel>×</button>`:'';}
-  return { init, render, sendVerse, createDirect, connect, navigate };
+  return { init, render, sendVerse, createDirect, connect, navigate, syncNavigation };
 })();
