@@ -174,3 +174,21 @@
 #app .guest-settings h2 {margin:10px 0;font:400 1.3rem/1.35 var(--serif)}
 #app .guest-settings p {font-size:.875rem;line-height:1.7;color:var(--muted);margin:0 0 18px}
 #app .guest-settings button {min-height:44px;background:var(--surface-2);color:var(--text);border:0;border-radius:12px;padding:12px 18px}
+
+/* Боковые действия ленты: только иконки, без круглых подложек и подписей. */
+#app .actions {right:8px;bottom:calc(var(--tab-h) + 48px);gap:8px}
+#app .actions .act {display:grid;place-items:center;width:56px;min-height:56px;padding:0;gap:0;color:#fff;text-shadow:none;border-radius:14px}
+#app .actions .act .ico {width:56px;height:56px;border-radius:14px;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#app .actions .act svg {width:31px;height:31px;stroke-width:1.8;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+#app .actions .act.on svg {fill:currentColor;stroke:currentColor}
+#app .actions .act .cnt {top:3px;right:2px;min-width:16px;height:16px;padding:0 4px;line-height:16px;border-radius:8px;font-size:10px;font-weight:600;background:#f3ede3;color:#171613;box-shadow:none}
+#app .actions .act:focus-visible {outline:2px solid #fff;outline-offset:2px}
+@media(hover:hover) {#app .actions .act:hover .ico {background:rgba(255,255,255,.09)}}
+@media(prefers-reduced-motion:reduce) {#app .actions .act .ico {transition:none;animation:none}}
+
+/* Интерфейс не выделяется долгим нажатием и не пружинит на краях прокрутки. */
+#app,#app * {-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#app img {-webkit-user-drag:none}
+#app :is(input,textarea,[contenteditable="true"],[contenteditable=""]),#app [contenteditable="true"] *,#app [contenteditable=""] * {-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#app .card-body {padding-right:86px}
+@media(max-height:700px) {#app .actions {bottom:calc(var(--tab-h) + 24px);gap:4px}}

@@ -210,11 +210,11 @@ function cardHTML(it, tag, forcedArt) {
       <button class="verse-compose" data-act="post">${I.text}<span>Написать об этом стихе</span></button>
     </div>
     <div class="actions">
-      <button class="act${liked ? ' on' : ''}" data-act="like" aria-label="Нравится"><span class="ico">${I.heart}</span>Нравится</button>
-      <button class="act${saved ? ' on' : ''}" data-act="save" aria-label="Сохранить"><span class="ico">${I.bookmark}</span>Сохранить</button>
+      <button class="act${liked ? ' on' : ''}" data-act="like" aria-label="Нравится" aria-pressed="${liked}"><span class="ico">${I.heart}</span></button>
+      <button class="act${saved ? ' on' : ''}" data-act="save" aria-label="Сохранить" aria-pressed="${saved}"><span class="ico">${I.bookmark}</span></button>
       ${typeof Comments !== 'undefined' ? Comments.actionHTML(it) : ''}
-      <button class="act" data-act="share" aria-label="Поделиться"><span class="ico">${I.share}</span>Поделиться</button>
-      <button class="act" data-act="read" aria-label="Читать главу"><span class="ico">${I.book}</span>Глава</button>
+      <button class="act" data-act="share" aria-label="Поделиться"><span class="ico">${I.share}</span></button>
+      <button class="act" data-act="read" aria-label="Читать главу"><span class="ico">${I.book}</span></button>
     </div>
   </article>`;
 }
@@ -307,6 +307,7 @@ function toggleLike(card, it, forceOn) {
     if (cardItems.get(c.dataset.key)?.id === it.id) {
       const b = $('[data-act=like]', c);
       b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
       if (c === card) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     }
   });
@@ -320,7 +321,11 @@ function toggleSave(it, silent) {
   persist.saved();
   if (!was && it.t) bump(it.t, 1.5);
   $$('.card', feedEl()).forEach((c) => {
-    if (cardItems.get(c.dataset.key)?.id === it.id) $('[data-act=save]', c).classList.toggle('on', !was);
+    if (cardItems.get(c.dataset.key)?.id === it.id) {
+      const button = $('[data-act=save]', c);
+      button.classList.toggle('on', !was);
+      button.setAttribute('aria-pressed', String(!was));
+    }
   });
   if (!silent) toast(was ? 'Убрано из избранного' : 'Сохранено в избранное');
   return !was;

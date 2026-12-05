@@ -56,7 +56,7 @@ const Comments = (() => {
   function actionHTML(it) {
     if (!enabled()) return '';
     const n = counts.get(keyOf(it)) || 0;
-    return `<button class="act" data-act="talk" aria-label="Обсуждение"><span class="ico">${I.talk}${n ? `<i class="cnt">${n > 99 ? '99+' : n}</i>` : ''}</span>Обсуждение</button>`;
+    return `<button class="act" data-act="talk" aria-label="Обсуждение"><span class="ico">${I.talk}${n ? `<i class="cnt">${n > 99 ? '99+' : n}</i>` : ''}</span></button>`;
   }
   const badge = (n) => (n > 99 ? '99+' : String(n));
 
