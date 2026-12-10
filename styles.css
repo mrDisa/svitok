@@ -1001,6 +1001,14 @@ html[data-feed-background="color"] #feed .scrim{background:rgba(0,0,0,.48)}
 .reading-detail-series{display:flex;flex-direction:column;gap:3px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:12px}
 .reading-detail-series b{font-weight:600;color:var(--gold-2)}
 .reading-detail-series span{color:var(--muted);font-size:11px}
+.reading-summary .reading-current{display:flex;align-items:center;gap:4px}
+.reading-freeze{display:grid;place-items:center;width:40px;height:40px;padding:0;background:transparent;border:0;border-radius:9px;color:var(--gold-2)}
+.reading-freeze svg{width:19px;height:19px}
+.reading-freeze:not([data-available="true"]){color:var(--muted)}
+.reading-freeze:focus-visible{outline:2px solid var(--gold-2);outline-offset:1px}
+.reading-cell.is-protected{display:grid;place-items:center;color:var(--gold-2);border:1px dashed var(--gold)}
+.reading-cell.is-protected svg{width:16px;height:16px}
+.reading-legend-shield svg{width:12px;height:12px;color:var(--gold-2)}
 
 /* v87 · более лёгкий профиль и единая визуальная система чатов */
 .profile-page-title h1,.chat-list-head h1{font-size:clamp(28px,5vw,36px);line-height:1.15}

@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function goalSession(data = new Map()) {
+function goalSession(data = new Map(), Date = globalThis.Date, toasts = [], dailyDates = []) {
   const source = fs.readFileSync(new URL('../onboarding.js',import.meta.url),'utf8');
-  const ctx = vm.createContext({store:{get:(k,d)=>data.get(k)??d,set:(k,v)=>data.set(k,v)},$:()=>null,toast(){}});
+  const ctx = vm.createContext({
+    store:{get:(k,d)=>data.get(k)??d,set:(k,v)=>data.set(k,v)},Date,document:{hidden:false},
+    Daily:{completedDays:()=>dailyDates},
+    $:s=>s === '#onb' ? {hidden:true} : null,toast:msg=>toasts.push(msg),
+  });
   vm.runInContext(source.slice(0,source.indexOf('const PushOnboarding'))+'\nthis.goal=Goal;',ctx);
   return ctx.goal;
 }
@@ -44,7 +48,7 @@ test('возврат к уже просмотренной карточке ле�
   const card=key=>({dataset:{key},classList:{add(){},remove(){}}});
   const a=card('a'),b=card('b');const cards=[a,b,...Array.from({length:6},(_,i)=>card('extra'+i))];
   const ctx=vm.createContext({
-    activeCard:null,activeSince:0,performance:{now:()=>clock},Goal:goal,currentTopic:'hope',
+    activeCard:null,activeSince:0,returnVerseCard:null,performance:{now:()=>clock},Goal:goal,currentTopic:'hope',
     cardItems:new Map([['a',{id:'verse-a'}],['b',{id:'verse-b'}]]),
     S:{hinted:true},feedEl:()=>({}),$$:()=>cards,syncScenes(){},
   });
@@ -59,13 +63,83 @@ test('история серии сохраняет рекорд и объеди�
   const d = new Date(), key = n => { const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return [t.getFullYear(),t.getMonth()+1,t.getDate()].join('-'); };
   const data = new Map([['streak',{last:key(-2),count:4}]]);
   const goal = goalSession(data);
-  assert.equal(goal.stats().streak,0);
+  assert.equal(goal.stats().streak,4);
   assert.equal(goal.stats().best,4);
   const merged = goal.mergeStreak({days:[key(-3),key(-2)],best:2},{days:[key(-1),key(0)],best:2});
   assert.equal(merged.count,4);
   assert.equal(merged.best,4);
   assert.equal(merged.days.length,4);
   assert.equal((goal.calendarHTML().match(/class="reading-cell/g)||[]).length,28);
+});
+
+test('защита воскресенья доступна независимо от защиты новой недели', () => {
+  let localDay = 7;
+  class Date extends globalThis.Date {
+    constructor(...args) { super(...(args.length ? args : [2026, 11, localDay, 12])); }
+  }
+  const toasts = [], data = new Map([['onboarded',true], ['goal',5], ['streak',{last:'2026-12-5',count:14}]]);
+  const goal = goalSession(data, Date, toasts);
+  goal.checkGuestFreezeNotice();
+  goal.checkGuestFreezeNotice();
+  assert.equal(toasts.filter(msg => msg.includes('серия сохранена')).length,1);
+  assert.equal(goal.stats().streak,14);
+  assert.equal(goal.stats().freezeAvailable,true);
+  assert.equal(goal.dayDetails('2026-12-6').protected,true);
+  assert.equal(goal.dayDetails('2026-12-6').done,false);
+  assert.match(goal.calendarHTML('2026-12-6'),/is-protected/);
+  for (const id of ['a','b','c','d','e']) goal.count(id);
+  assert.equal(goal.stats().streak,15);
+  localDay = 9;
+  assert.equal(goal.stats().streak,15);
+  assert.equal(goal.stats().freezeAvailable,false);
+  for (const id of ['a','b','c','d','e']) goal.count(id);
+  localDay = 11;
+  assert.equal(goal.stats().streak,0);
+  assert.equal(goal.stats().best,16);
+  assert.equal(goal.dayDetails('2026-12-10').protected,false);
+  localDay = 15;
+  assert.equal(goal.stats().streak,0);
+  assert.equal(goal.stats().freezeAvailable,true);
+});
+
+test('защита аккаунта появляется только после серверного подтверждения', () => {
+  class Date extends globalThis.Date {
+    constructor(...args) { super(...(args.length ? args : [2026, 11, 10, 12])); }
+  }
+  const data = new Map([['streak',{last:'2026-12-8',count:4}]]);
+  const goal = goalSession(data, Date);
+  goal.setFreezeAccount('alice');
+  assert.equal(goal.stats().streak,0);
+  assert.equal(goal.stats().freezeAvailable,null);
+  goal.setFreezeAccount('alice',{today:'2026-12-10',last:'2026-12-8',count:4,best:4,protected:['2026-12-9'],notice:true});
+  assert.equal(goal.stats().streak,4);
+  assert.equal(goal.stats().freezeAvailable,false);
+  assert.equal(goal.dayDetails('2026-12-9').protected,true);
+  assert.equal(data.get('streakFreeze:alice').notice,undefined);
+  goal.setFreezeAccount('bob');
+  assert.equal(goal.dayDetails('2026-12-9').protected,false);
+});
+
+test('неделя совпадает с календарём и считает чтение и цель по одному разу за день', () => {
+  let day = 11;
+  class Date extends globalThis.Date {
+    constructor(...args) { super(...(args.length ? args : [2026, 11, day, 12])); }
+  }
+  const dates = ['2026-12-07', '2026-12-09', '2026-12-12'];
+  const data = new Map([
+    ['streak',{days:['2026-12-7']}],
+    ['guestStreakFreeze',{from:'2026-12-10',protected:['2026-12-10']}],
+  ]);
+  const goal = goalSession(data, Date, [], dates);
+  const states = () => Array.from(goal.weekActivity(), entry => entry.state);
+  assert.deepEqual(states(), ['done','missed','done','protected','today','future','future']);
+  assert.equal(goal.dayDetails('2026-12-9').readingDone,true);
+  assert.equal(goal.dayDetails('2026-12-9').done,false);
+  assert.match(goal.calendarHTML(), /class="reading-cell is-read" data-f="reading-day" data-date="2026-12-9"/);
+  dates.push('2026-12-11');
+  assert.deepEqual(states(), ['done','missed','done','protected','done','future','future']);
+  day = 14;
+  assert.deepEqual(states(), ['today','future','future','future','future','future','future']);
 });
 test('пропущенные дни не исчезают при чтении следующих дней', () => {
   const source = fs.readFileSync(new URL('../plans.js',import.meta.url),'utf8');

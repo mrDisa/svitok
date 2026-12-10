@@ -160,6 +160,7 @@ const Social = (() => {
     if (!sb) return;
     const previousIdentity = me?.id;
     await loadMe();
+    Goal.setFreezeAccount(me?.id || null);
     if (previousIdentity !== me?.id) Daily.identityChanged();
     Chats.connect();
     if ($('#app').dataset.tab === 'chats') Chats.render();
@@ -179,6 +180,23 @@ const Social = (() => {
   let syncTimer = null;
   let syncRevision = 0;
   let applying = false;
+  let freezeRequest = 0;
+
+  async function refreshFreeze(owner) {
+    if (owner !== me?.id) return;
+    const request = ++freezeRequest;
+    const { data, error } = await sb.rpc('reading_streak_status', {
+      p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      p_notice: Goal.canShowFreezeNotice(),
+    });
+    if (owner !== me?.id || error) return;
+    if (request === freezeRequest) {
+      Goal.setFreezeAccount(owner, data);
+      refreshReadingCard();
+      Daily.refreshWeek();
+    }
+    Goal.showFreezeNotice(data);
+  }
 
   function collect() {
     return {
@@ -241,7 +259,8 @@ const Social = (() => {
       const remote = await sb.from('user_state').select('data, updated_at').eq('user_id', owner).maybeSingle();
       if (owner !== me?.id) return;
       if (remote.error) break;
-      const payload = { ...snapshot, devotions: Daily.merge(snapshot.devotions, remote.data?.data?.devotions) };
+      const payload = { ...snapshot, devotions: Daily.merge(snapshot.devotions, remote.data?.data?.devotions),
+        streak: Goal.mergeStreak(snapshot.streak, remote.data?.data?.streak) };
       const query = remote.data
         ? sb.from('user_state').update({ data: payload }).eq('user_id', owner).eq('updated_at', remote.data.updated_at)
         : sb.from('user_state').insert({ user_id: owner, data: payload });
@@ -250,11 +269,20 @@ const Social = (() => {
       if (result.error?.code === '23505' || (!result.error && !result.data)) continue;
       if (result.error) break;
       const wasApplying = applying; applying = true;
-      try { Daily.apply(payload.devotions); } finally { applying = wasApplying; }
+      try {
+        Daily.apply(payload.devotions);
+        const localStreak = store.get('streak', null);
+        const merged = Goal.mergeStreak(localStreak, payload.streak);
+        if (JSON.stringify(merged) !== JSON.stringify(localStreak)) {
+          (rawSet || store.set)('streak', merged);
+          Goal.reload();
+        }
+      } finally { applying = wasApplying; }
       if (revision === syncRevision) dirty = false;
       Daily.synced(dirty ? 'Есть новые изменения для синхронизации.' : 'Синхронизировано с аккаунтом.');
       (rawSet || store.set)('syncAt', result.data.updated_at);
       (rawSet || store.set)('syncUser', owner);
+      await refreshFreeze(owner);
       return;
     }
     Daily.synced('Не удалось синхронизировать. Запись остаётся на устройстве.');
@@ -279,7 +307,7 @@ const Social = (() => {
     (rawSet || store.set)('syncAt', data.updated_at);
     (rawSet || store.set)('syncUser', me.id);
     if (JSON.stringify(result) !== JSON.stringify(data.data)) await push(result);
-    else dirty = false;
+    else { dirty = false; await refreshFreeze(owner); }
   }
   function schedule() {
     dirty = true;
@@ -309,7 +337,7 @@ const Social = (() => {
     const g = Goal.stats(), pct = Math.min(100, Math.round(g.n / g.goal * 100));
     return `<section class="reading-card${readingExpanded ? ' calendar-open' : ''}" aria-label="Серия чтения">
       <div class="reading-heading"><div><h2>Серия чтения</h2><p>Дни выполнения дневной цели</p></div><button class="reading-settings" data-f="reading-calendar" aria-controls="reading-calendar-panel" aria-expanded="${readingExpanded}" aria-label="${readingExpanded ? 'Свернуть календарь' : 'Показать календарь'}">${I.next}</button></div>
-      <div class="reading-summary"><div><b>${g.streak}</b><span>дней подряд</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>
+      <div class="reading-summary"><div><span class="reading-current"><b>${g.streak}</b><button type="button" class="reading-freeze" data-f="reading-freeze" data-available="${g.freezeAvailable}" aria-label="Защита серии${g.freezeAvailable === null ? '' : g.freezeAvailable ? ' доступна' : ' использована'}" title="Защита серии">${Goal.shield}</button></span><span>Текущая серия</span></div><div><b>${g.best}</b><span>Личный рекорд</span></div></div>
       <div class="reading-calendar-panel" id="reading-calendar-panel" aria-hidden="${!readingExpanded}"><div class="reading-calendar-inner">${Goal.calendarHTML(readingSelected)}</div></div>
       <button class="reading-today" data-f="goal" aria-label="Цель сегодня: ${Math.min(g.n, g.goal)} из ${g.goal} стихов. Посмотреть и изменить цель"><span><span>Цель сегодня</span><span class="reading-today-value"><b>${Math.min(g.n, g.goal)} / ${g.goal}</b>${I.next}</span></span><i class="pbar"><i style="width:${pct}%"></i></i></button>
     </section>`;
@@ -330,6 +358,20 @@ const Social = (() => {
     readingSelected = key;
     panel.innerHTML = Goal.calendarHTML(readingSelected);
     panel.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+  function openReadingCalendar() {
+    ++profileRequest;
+    friendsPage = null;
+    publicProfile = null;
+    profileHistory.length = 0;
+    clearEdgeParents(el());
+    openTab('profile');
+    readingSelected = null;
+    readingExpanded = true;
+    refreshReadingCard();
+    const card = $('.reading-card:not(.public-reading)', el());
+    card?.scrollIntoView({ block: 'start' });
+    $('[data-f="reading-calendar"]', card)?.focus({ preventScroll: true });
   }
   function refreshReadingCard() {
     const card = $('.reading-card:not(.public-reading)', el());
@@ -928,6 +970,7 @@ const Social = (() => {
     else if (f === 'public-chat') { const id = b.dataset.id; publicProfile = null; friendsPage = null; profileHistory.length = 0; openTab('chats'); Chats.createDirect(id); }
     else if (f === 'login-tg') loginTelegram();
     else if (f === 'reading-calendar') toggleReadingCalendar(b);
+    else if (f === 'reading-freeze') Goal.openFreeze();
     else if (f === 'reading-day') selectReadingDay(b);
     else if (f === 'profile-tab') selectProfileTab(b.dataset.kind);
     else if (f === 'profile-verse') {
@@ -981,7 +1024,7 @@ const Social = (() => {
     sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'svitok-auth' },
     });
-    if (restoreCachedIdentity()) { render(); Chats.connect(); }
+    if (restoreCachedIdentity()) { Goal.setFreezeAccount(me.id); render(); Chats.connect(); }
     const { data: sessionData, error: sessionError } = await sb.auth.getSession();
     if (!sessionError) {
       const nextUser = sessionData.session?.user || null;
@@ -1021,6 +1064,7 @@ const Social = (() => {
     const { error } = await sb.auth.signOut();
     if (error) { toast('Не удалось выйти'); return; }
     me = null; user = null; friends = []; incoming = []; outgoing = []; inbox = [];
+    Goal.setFreezeAccount(null);
     store.set('profileCache', null);
     Daily.identityChanged();
     Chats.connect();
@@ -1030,7 +1074,7 @@ const Social = (() => {
   const isTelegram = () => !!user?.user_metadata?.tg_id;
 
   return {
-    init, render, addFriendSheet, refreshReadingCard, refreshProfileContent, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
+    init, render, addFriendSheet, openReadingCalendar, refreshReadingCard, refreshProfileContent, sendVerse, viewProfile, accessToken, signOut, isTelegram, avatar, ago, updateBadge, setFriendsVisible, privacySettings, setPrivacy,
     get friends() { return friends.map((x) => x.p); },
     get enabled() { return enabled; }, get sb() { return sb; }, get me() { return me; },
   };

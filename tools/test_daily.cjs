@@ -82,28 +82,29 @@ function client(owner) {
   let records={}, status='';const storage=new Map();
   const Daily={ collect:()=>plain(records), merge, apply:v=>{records=merge(records,v);},synced:s=>{status=s;} };
   const store={get:(k,d)=>storage.has(k)?storage.get(k):d,set:(k,v)=>{storage.set(k,v);return true;}};
-  const scope=vm.createContext({window:{},setTimeout,clearTimeout,Date,Map,Set,console,Daily,store,S:{},Goal:{mergeStreak:()=>({})},$:()=>fakeView});
+  const scope=vm.createContext({window:{},setTimeout,clearTimeout,Date,Map,Set,console,Daily,store,S:{},Goal:{mergeStreak:()=>({}),reload(){},canShowFreezeNotice:()=>false},$:()=>fakeView});
   const source=read('social.js').replace('    init, render,','    __test: { push, pull, collect, configure: (transport, profile) => { sb=transport; me=profile; } },\n    init, render,');
   vm.runInContext(source+'\nthis.social=Social;',scope);
-  scope.social.__test.configure(fakeSB(),{id:owner});
+  scope.social.__test.configure({...fakeSB(),rpc:async()=>({error:{code:"PGRST202"}})},{id:owner});
   return {api:scope.social.__test,set:v=>{records=v;},get:()=>records,status:()=>status};
 }
 function dailyClient() {
   const storage=new Map(), listeners={}, inputListeners={}, counts=[];
-  const view={innerHTML:'',scrollTop:0,contains:()=>false,addEventListener:(type,fn)=>{inputListeners[type]=fn;}};
+  const view={innerHTML:'',scrollTop:0,contains:()=>false,querySelector:()=>null,addEventListener:(type,fn)=>{inputListeners[type]=fn;}};
   const status={textContent:''}, app={dataset:{tab:'today'}}, identity={me:null};
   let saving=true;
   const scope=vm.createContext({
     Date,Map,Set,console,Social:identity,ART_BY_ID:new Map(),I:{book:'',text:'',heart:'',image:'',back:'',close:'',next:''},
+    dayIndex:()=>Math.floor(Date.now()/86400000),
     esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
     store:{get:(k,d)=>storage.get(k)??d,set:(k,v)=>{if(!saving)return false;storage.set(k,plain(v));return true;}},
     $:selector=>selector==='#today'?view:selector==='#app'?app:selector==='#daily-save-status'?status:selector==='h1'?{focus(){}}:null,
-    Goal:{count:id=>counts.push(id)},
+    Goal:{count:id=>counts.push(id),weekActivity:()=>[]},
     document:{activeElement:null,addEventListener:(type,fn)=>{listeners[type]=fn;}},
     window:{addEventListener(){}},
     loadJSON:async()=>JSON.parse(read('data/daily-readings.json')),
   });
-  const source=read('daily.js').replace('return { init, render, collect,','return { __test:{load,start,change,finish}, init, render, collect,');
+  const source=read('daily.js').replace('return { init, render, refreshWeek,','return { __test:{load,start,change,finish}, init, render, refreshWeek,');
   vm.runInContext(source+'\nthis.daily=Daily;',scope);
   return {api:scope.daily,identity,view,status,counts,storage,noStorage:()=>{saving=false;}};
 }
@@ -114,7 +115,10 @@ function dailyClient() {
   const activeScreen=d.view.innerHTML;d.api.identityChanged();assert.equal(d.view.innerHTML,activeScreen);
   tests++;console.log('✓ Фоновая проверка той же сессии не сбрасывает начатое чтение');
   d.api.__test.finish();const count=d.counts.length;
+  const completed=d.api.collect()[date].completed;
   assert.ok(count>0);d.api.__test.finish();assert.equal(d.counts.length,count);
+  assert.deepEqual(d.api.collect()[date].completed,completed);
+  assert.deepEqual(plain(d.api.completedDays()),[date]);
   assert.ok(d.view.innerHTML.includes('&lt;script&gt;test&lt;/script&gt;'));
   assert.ok(!d.view.innerHTML.includes('<script>test</script>'));
   tests++;console.log('✓ Завершение без обязательных полей; повтор не начисляет стихи; HTML записи экранируется');

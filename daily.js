@@ -4,13 +4,16 @@
    Поля объединяются по времени изменения; пустой текст также является изменением. */
 const DevotionState = (() => {
   const fields = ['stage', 'thought', 'intention', 'evening', 'completed', 'counted', 'deleted'];
+  function validDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T12:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
   function normalize(value) {
     const result = {};
     if (!value || typeof value !== 'object') return result;
     for (const [date, row] of Object.entries(value)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !row || !/^[a-z-]+$/.test(row.lesson || '')) continue;
-      const calendarDate = new Date(`${date}T12:00:00Z`);
-      if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0,10) !== date) continue;
+      if (!validDate(date) || !row || !/^[a-z-]+$/.test(row.lesson || '')) continue;
       const entry = { lesson: row.lesson, started: Number(row.started) || 0 };
       for (const key of fields) {
         const field = row[key];
@@ -20,6 +23,7 @@ const DevotionState = (() => {
         else if (key === 'stage') v = ['read', 'think', 'act', 'done'].includes(v) ? v : 'read';
         else v = v === true;
         entry[key] = { value: v, at: field.at };
+        if (key === 'completed' && v && validDate(field.on)) entry[key].on = field.on;
       }
       result[date] = entry;
     }
@@ -36,7 +40,7 @@ const DevotionState = (() => {
       for (const key of fields) {
         if (!row[key]) continue;
         const prev = entry[key];
-        if (!prev || row[key].at > prev.at || (row[key].at === prev.at && JSON.stringify(row[key].value) > JSON.stringify(prev.value))) entry[key] = row[key];
+        if (!prev || row[key].at > prev.at || (row[key].at === prev.at && JSON.stringify(row[key]) > JSON.stringify(prev))) entry[key] = row[key];
       }
       result[date] = entry;
     }
@@ -45,16 +49,72 @@ const DevotionState = (() => {
   return { normalize, merge };
 })();
 
+const ReturnVisit = (() => {
+  const key = 'appVisit';
+  let visibleOn = null;
+  function previousDay(saved) {
+    if (Number.isInteger(saved?.day)) return saved.day;
+    // Предыдущая версия записывала запуски до первого показа окна поддержки.
+    if (store.get('supportNoticeSeen', false)) return NaN;
+    const days = store.get('supportUsage', {})?.days;
+    const last = Array.isArray(days) ? days.at(-1) : null;
+    return typeof last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(last) ? Date.parse(last) / 864e5 : NaN;
+  }
+  function record() {
+    if (document.hidden) return;
+    const now = dayIndex();
+    const saved = store.get(key, null);
+    if (saved?.day === now) return;
+    const previous = previousDay(saved);
+    // Между двумя посещениями должны целиком пройти два календарных дня.
+    const pending = Number.isInteger(previous) && now - previous >= 3;
+    store.set(key, { day: now, pending });
+    visibleOn = null;
+  }
+  function hasOffer() {
+    const now = dayIndex(), saved = store.get(key, null);
+    return visibleOn === now || (saved?.day === now && saved.pending === true);
+  }
+  function dismiss() {
+    visibleOn = null;
+    const saved = store.get(key, null);
+    if (saved?.pending && saved.day === dayIndex()) store.set(key, { ...saved, pending: false });
+  }
+  function present(readToday) {
+    if (!hasOffer()) return false;
+    if (readToday) { dismiss(); return false; }
+    if (document.hidden || !store.get('onboarded', false)) return false;
+    const now = dayIndex();
+    if (visibleOn === now) return true;
+    // Сохраняем показ перед отрисовкой, чтобы обновление страницы его не повторило.
+    if (!store.set(key, { day: now, pending: false })) return false;
+    visibleOn = now;
+    return true;
+  }
+  return { record, hasOffer, present, dismiss };
+})();
+
 const Daily = (() => {
   let lessons = [], failed = false, loading = null, activeDate = null, screenScope = null;
   let chapterReturn = null, syncMessage = '', savedOK = true;
   const memory = new Map();
   const root = () => $('#today');
-  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => dateKey(new Date());
   const scope = () => `devotion:${Social.me?.id || 'guest'}`;
   const collect = () => DevotionState.normalize(memory.get(scope()) || store.get(scope(), {}));
   const val = (row, key, fallback = '') => row?.[key]?.value ?? fallback;
   const visible = row => row && !val(row, 'deleted', false);
+  function completedDays() {
+    const days = [];
+    for (const { completed } of Object.values(collect())) {
+      if (!completed?.value) continue;
+      const timestamp = new Date(completed.at);
+      if (completed.on) days.push(completed.on);
+      else if (Number.isFinite(timestamp.getTime())) days.push(dateKey(timestamp));
+    }
+    return days;
+  }
   const dateLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const lessonFor = date => lessons[Math.abs(Math.floor(Date.UTC(...date.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) / 86400000)) % lessons.length];
   const getLesson = row => lessons.find(x => x.id === row?.lesson);
@@ -72,6 +132,7 @@ const Daily = (() => {
     if (!row) return false;
     const at = Math.max(Date.now(), (row[key]?.at || 0) + 1);
     row[key] = { value, at };
+    if (key === 'completed' && value) row[key].on = today();
     write(records);
     status();
     return savedOK;
@@ -86,6 +147,7 @@ const Daily = (() => {
     write(records);
     // Не заменяем textarea под руками: соседние поля уже сохранены, новые видны при переходе.
     if ($('#app')?.dataset.tab === 'today' && !root()?.contains(document.activeElement)) render();
+    else refreshWeek();
   }
   function identityChanged() {
     if (screenScope === scope()) return;
@@ -135,6 +197,47 @@ const Daily = (() => {
   function clockIcon() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>'; }
   function tickIcon() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>'; }
   function sunIcon() { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M5 21h14M7 17a5 5 0 1 1 10 0M12 2v3M3 7l2 2m14-2-2 2M1 13h3m16 0h3"/></svg>'; }
+  function weekContent() {
+    const days = Goal.weekActivity();
+    const total = days.filter(day => day.done).length;
+    const labels = { done: 'чтение выполнено', protected: 'серия защищена', today: 'сегодня, чтение не завершено', missed: 'чтение не завершено', future: 'ещё не наступил' };
+    const describeDay = day => `${day.label}: ${day.state === 'protected' && day.done ? 'чтение выполнено, серия защищена' : labels[day.state]}`;
+    const description = `Открыть календарь. Эта неделя, ${total} из 7 дней. ${days.map(describeDay).join('. ')}`;
+    const html = `<span class="daily-week-days" aria-hidden="true">${days.map(day => `<span class="daily-week-day is-${day.state}" title="${describeDay(day)}"><span>${day.label}</span><span class="daily-week-dot">${day.state === 'done' ? tickIcon() : day.state === 'protected' ? Goal.shield : ''}</span></span>`).join('')}</span>
+      <span class="daily-week-total" aria-hidden="true">${total} из 7 дней ${I.next}</span>`;
+    return { description, html };
+  }
+  function refreshWeek() {
+    const welcome = root()?.querySelector('.daily-return');
+    if (welcome && (!ReturnVisit.hasOffer() || completedDays().includes(today()) || Goal.stats().done)) {
+      ReturnVisit.dismiss();
+      welcome.remove();
+    }
+    const indicator = root()?.querySelector('.daily-week');
+    if (!indicator) return;
+    const { description, html } = weekContent();
+    if (indicator.getAttribute('aria-label') === description) return;
+    indicator.setAttribute('aria-label', description);
+    indicator.innerHTML = html;
+  }
+  function refreshWeekAtMidnight() {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    setTimeout(() => {
+      ReturnVisit.record();
+      refreshWeek();
+      root()?.querySelector('.daily-return')?.remove();
+      refreshWeekAtMidnight();
+    }, midnight.getTime() - Date.now());
+  }
+  function welcomeHTML(date) {
+    if (!ReturnVisit.hasOffer() || !ReturnVisit.present(completedDays().includes(date) || Goal.stats().done)) return '';
+    return `<aside class="daily-return" aria-label="С возвращением">
+      <p>С возвращением! Сегодня — прекрасный день, чтобы открыть Писание.</p>
+      <button type="button" class="daily-return-close" data-daily="dismiss-return" aria-label="Закрыть приветствие">${I.close}</button>
+      <button type="button" class="daily-return-read" data-daily="read-verse">Читать стих дня ${I.next}</button>
+    </aside>`;
+  }
   function overview() {
     const records = collect(), date = today();
     const unfinished = Object.keys(records).sort().reverse().find(d => d < date && visible(records[d]) && !val(records[d], 'completed', false) && getLesson(records[d]));
@@ -143,10 +246,13 @@ const Daily = (() => {
     const lesson = getLesson(row) || lessonFor(currentDate);
     const recent = Object.keys(records).filter(d => visible(records[d]) && getLesson(records[d])).sort().reverse().slice(0, 7);
     const thought = val(row, 'intention') || val(row, 'thought');
+    const week = weekContent();
     root().innerHTML = `<div class="daily-layout"><header class="daily-heading"><div class="daily-heading-top"><h1 class="daily-wordmark" tabindex="-1">Свиток</h1><p>${esc(new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}</p></div></header>
+      ${welcomeHTML(date)}
       ${currentDate !== date ? `<p class="daily-resume">Продолжите начатое чтение от ${dateLabel(currentDate)}.</p>` : ''}
       ${hero(lesson, row, currentDate)}
       ${val(row, 'completed', false) && thought ? `<aside class="daily-takeaway"><span class="daily-takeaway-icon">${I.heart}</span><div><span>С собой на сегодня</span><p>${esc(thought)}</p></div></aside>` : ''}
+      <button type="button" class="daily-week" data-daily="calendar" aria-label="${esc(week.description)}">${week.html}</button>
       <div class="daily-section-head"><h2>Читать дальше</h2></div>
       <div class="daily-shortcuts"><button data-daily="bible"><span class="daily-shortcut-icon">${I.book}</span><span><b>Библия</b><small>Откройте нужную главу</small></span>${I.next}</button><button data-daily="feed"><span class="daily-shortcut-icon">${I.image}</span><span><b>Лента стихов</b><small>Слово и живопись</small></span>${I.next}</button></div>
       ${recent.length ? `<section class="daily-recent"><div class="daily-section-head"><h2>Недавние чтения</h2></div>${recent.map(d => `<button data-daily-start="${d}"><span class="daily-history-icon" aria-hidden="true">${val(records[d], 'completed', false) ? tickIcon() : I.book}</span><span><b>${esc(getLesson(records[d]).title)}</b><small>${dateLabel(d)} · ${val(records[d], 'completed', false) ? 'Чтение завершено' : 'Можно продолжить'}${val(records[d], 'thought') || val(records[d], 'evening') ? ' · Есть запись' : ''}</small></span>${I.next}</button>`).join('')}</section>` : ''}
@@ -209,7 +315,8 @@ const Daily = (() => {
     const records = collect(), row = records[activeDate];
     if (!row) return;
     const lesson = getLesson(row), counted = val(row, 'counted', false);
-    if (!change('completed', true)) return;
+    if (!val(row, 'completed', false) && !change('completed', true)) return;
+    ReturnVisit.dismiss();
     change('stage', 'done');
     // Не начисляем стихи повторно при повторном завершении и после перезапуска.
     if (!counted && change('counted', true)) lesson.verses.forEach((_, i) => Goal.count(`${lesson.b+1}.${lesson.c}.${lesson.v1+i}`));
@@ -224,6 +331,14 @@ const Daily = (() => {
     if (action === 'home') { home(); return; }
     if (action === 'retry') { failed = false; render(); return; }
     if (['bible','feed'].includes(action)) { openTab(action); return; }
+    if (action === 'calendar') { Social.openReadingCalendar(); return; }
+    if (action === 'read-verse') { openVerseOfDay(); return; }
+    if (action === 'dismiss-return') {
+      ReturnVisit.dismiss();
+      target.closest('.daily-return').remove();
+      $('.daily-hero .daily-primary', root())?.focus({ preventScroll: true });
+      return;
+    }
     if (action === 'return') { openTab('today'); return; }
     if (['read','think','act'].includes(action)) { if (change('stage', action)) focusedRender(); return; }
     if (action === 'suggestion') { const lesson = getLesson(collect()[activeDate]); if (change('intention', lesson.action)) { $('#daily-intention').value = lesson.action; const choice = $('.daily-suggestion'); choice?.setAttribute('aria-pressed','true'); const label = $('.daily-suggestion-select span'); if (label) label.textContent = 'Этот шаг выбран'; } return; }
@@ -250,6 +365,8 @@ const Daily = (() => {
   }
   function init() {
     document.addEventListener('click', onClick);
+    ReturnVisit.record();
+    refreshWeekAtMidnight();
     root().addEventListener('input', e => {
       const field = e.target.dataset.dailyField;
       if (field) {
@@ -266,10 +383,13 @@ const Daily = (() => {
       let incoming; try { incoming = JSON.parse(e.newValue || '{}'); } catch { return; }
       memory.set(scope(), DevotionState.merge(collect(), incoming));
       if ($('#app').dataset.tab === 'today' && !root().contains(document.activeElement)) render();
+      else refreshWeek();
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && $('#app').dataset.tab === 'today' && !activeDate) render();
+      if (document.hidden) return;
+      ReturnVisit.record();
+      if ($('#app').dataset.tab === 'today' && !activeDate) render();
     });
   }
-  return { init, render, collect, merge: DevotionState.merge, apply, synced, identityChanged, chapterButton, fromChapter };
+  return { init, render, refreshWeek, completedDays, collect, merge: DevotionState.merge, apply, synced, identityChanged, chapterButton, fromChapter };
 })();

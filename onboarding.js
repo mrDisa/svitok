@@ -26,6 +26,9 @@ const Goal = (() => {
   };
   const keyFromOrdinal = (n) => { const d = new Date(n * 864e5); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()].join('-'); };
   const today = () => dateKey(new Date());
+  const monday = (n) => n - ((n + 3) % 7 + 7) % 7;
+  const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const shield = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5c0 4.5 3 7.5 7.5 10 4.5-2.5 7.5-5.5 7.5-10V6L12 3Z"/></svg>';
   function history(s) {
     if (!s) return [];
     if (Array.isArray(s.days)) return s.days.map(ordinal).filter(Number.isFinite);
@@ -55,6 +58,76 @@ const Goal = (() => {
     for (const n of valid) { run = n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
     const last = valid.at(-1);
     return { last: last === undefined ? '' : keyFromOrdinal(last), count: last === now || last === now - 1 ? run : 0, best, days: all.map(keyFromOrdinal), activity };
+  }
+
+  // Для аккаунта даты защиты выдаёт сервер. Гость хранит защиту на устройстве.
+  let freezeOwner = null, freezeServer = null;
+  function setFreezeAccount(owner, result) {
+    if (owner === freezeOwner && result === undefined) return;
+    freezeOwner = owner;
+    freezeServer = owner ? result || store.get(`streakFreeze:${owner}`, null) : null;
+    if (owner && result) {
+      const { notice, ...status } = result;
+      store.set(`streakFreeze:${owner}`, status);
+    }
+  }
+  function summarize() {
+    const now = ordinal(today());
+    const done = history(streak).filter(n => n <= now);
+    const saved = freezeOwner ? freezeServer : store.get('guestStreakFreeze', null);
+    const from = saved ? ordinal(saved.from) : now - 1;
+    const protectedDays = new Set((saved?.protected || []).map(ordinal));
+    const usedWeeks = new Set([...protectedDays].map(monday));
+    const bridge = (missed) => {
+      if (protectedDays.has(missed)) return true;
+      if (freezeOwner || missed < from || usedWeeks.has(monday(missed))) return false;
+      protectedDays.add(missed);
+      usedWeeks.add(monday(missed));
+      return true;
+    };
+    let run = 0, best = streak.best, last = -Infinity, first = null;
+    const series = new Map();
+    for (const n of done) {
+      if (n !== last + 1 && !(n === last + 2 && bridge(last + 1))) { run = 0; first = n; }
+      series.set(n, { count: ++run, first });
+      best = Math.max(best, run);
+      last = n;
+    }
+    const active = last >= now - 1 || (last === now - 2 && bridge(now - 1));
+    if (!freezeOwner && (!saved || protectedDays.size !== saved.protected.length)) {
+      store.set('guestStreakFreeze', { ...saved, from: keyFromOrdinal(from), protected: [...protectedDays].map(keyFromOrdinal) });
+    }
+    const confirmed = ordinal(freezeServer?.today) === now;
+    const unsynced = active && last === now && ordinal(freezeServer?.last) !== now;
+    return {
+      count: confirmed && !unsynced ? freezeServer.count : active ? run : 0,
+      best: confirmed ? Math.max(freezeServer.best, best) : best,
+      available: freezeOwner && !confirmed ? null : !usedWeeks.has(monday(now)),
+      protectedDays, series,
+    };
+  }
+  function showFreezeNotice(result) {
+    if (result?.notice) toast('Вчера ты пропустил чтение, но твоя серия сохранена. Продолжим сегодня?', 6000);
+  }
+  function canShowFreezeNotice() {
+    return !document.hidden && store.get('onboarded', false) && $('#onb').hidden && !$('#support-notice')?.open;
+  }
+  function checkGuestFreezeNotice() {
+    if (freezeOwner || !canShowFreezeNotice()) return;
+    fresh();
+    const summary = summarize(), yesterday = ordinal(today()) - 1;
+    if (!summary.count || !summary.protectedDays.has(yesterday) || history(streak).includes(yesterday)) return;
+    const state = store.get('guestStreakFreeze', null), date = keyFromOrdinal(yesterday);
+    if (!state || state.noticed === date) return;
+    store.set('guestStreakFreeze', { ...state, noticed: date });
+    showFreezeNotice({ notice: true });
+  }
+  function openFreeze() {
+    const { freezeAvailable } = stats();
+    const status = freezeAvailable === null ? 'Статус защиты появится после синхронизации.'
+      : freezeAvailable ? 'Защита на этой неделе доступна.' : 'Новая защита будет доступна в понедельник.';
+    window.openSheet(`<h2>Защита серии</h2><p class="sheet-text">${status}</p>
+      <p class="sheet-text">Один пропущенный день с понедельника по воскресенье сохраняет серию автоматически. Щит отмечает защищённый пропуск в календаре. К длине серии прибавляются только дни, когда дневная цель выполнена.</p>`);
   }
 
   // настройки читаем при первом обращении: этот файл загружается раньше app.js
@@ -129,15 +202,17 @@ const Goal = (() => {
     store.set('day', day);
     updateStreak(day.done);
     renderRing();
+    if (day.n === goal) refreshWeek();
   }
 
   function celebrate() {
     const el = $('#goal-ring');
     if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
-    toast(streak.count > 1 ? `Цель выполнена · серия ${daysWord(streak.count)}` : 'Цель на сегодня выполнена');
+    const { count } = summarize();
+    toast(count > 1 ? `Цель выполнена · серия ${daysWord(count)}` : 'Цель на сегодня выполнена');
   }
 
-  function setGoal(n) { load(); goal = n; store.set('goal', n); fresh(); if (!day.done && day.n >= goal) { day.done = true; updateStreak(true); store.set('day', day); } renderRing(); }
+  function setGoal(n) { load(); goal = n; store.set('goal', n); fresh(); if (!day.done && day.n >= goal) { day.done = true; updateStreak(true); store.set('day', day); } renderRing(); refreshWeek(); }
 
   function optionsHTML(sel) {
     return `<div class="goal-opts">${OPTIONS.map((o) => `<button type="button" class="goal-opt${o.n === sel ? ' on' : ''}" data-goal="${o.n}">
@@ -146,12 +221,12 @@ const Goal = (() => {
 
   function openSheet() {
     fresh();
-    const left = Math.max(0, goal - day.n);
+    const left = Math.max(0, goal - day.n), { count } = summarize();
     window.openSheet(`
       <h2>Сегодня</h2>
       <div class="goal-big">${ringSVG(day.n, goal, 120, 8)}<div><b>${Math.min(day.n, goal)}</b><span>из ${goal}</span></div></div>
       <p class="sheet-text">${day.done ? 'Цель на сегодня выполнена. Можно остановиться — или читать дальше.' : `Осталось ${versesWord(left)}. Засчитывается стих, на котором вы задержались хотя бы пару секунд.`}</p>
-      <p class="goal-streak">${streak.count ? `Серия: <b>${daysWord(streak.count)}</b> подряд` : 'Выполните цель сегодня, чтобы начать серию'}</p>
+      <p class="goal-streak">${count ? `Серия: <b>${daysWord(count)}</b>` : 'Выполните цель сегодня, чтобы начать серию'}</p>
       <div class="sec-title">Сколько времени в день</div>
       ${optionsHTML(goal)}`, (sheet) => {
       sheet.addEventListener('click', (e) => {
@@ -166,58 +241,87 @@ const Goal = (() => {
     });
   }
 
-  function label() { fresh(); return `${versesWord(goal)} в день${streak.count ? ` · серия ${daysWord(streak.count)}` : ''}`; }
+  function label() { const { streak } = stats(); return `${versesWord(goal)} в день${streak ? ` · серия ${daysWord(streak)}` : ''}`; }
 
   function init() {
     const el = $('#goal-ring');
     if (el) el.addEventListener('click', openSheet);
     renderRing();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRing(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderRing(); checkGuestFreezeNotice(); } });
   }
 
-  function stats() { fresh(); return { n: day.n, goal, streak: streak.count, best: streak.best, done: day.done }; }
-  function dayDetails(key) {
+  function stats() {
     fresh();
-    const now = ordinal(today()), n = ordinal(key);
+    const { count, best, available } = summarize();
+    return { n: day.n, goal, streak: count, best, freezeAvailable: available, done: day.done };
+  }
+  function calendarActivity() {
+    fresh();
+    const completed = new Set(history(streak));
+    const dates = typeof Daily === 'undefined' ? [] : Daily.completedDays();
+    const readings = new Set(dates.map(ordinal));
+    return { now: ordinal(today()), completed, readings, ...summarize() };
+  }
+  function activityDay(n, { now, completed, readings, protectedDays }) {
+    const goalDone = n <= now && completed.has(n);
+    const readingDone = n <= now && readings.has(n);
+    const protectedDay = n < now && !goalDone && protectedDays.has(n);
+    const done = goalDone || readingDone;
+    const state = n > now ? 'future' : protectedDay ? 'protected' : done ? 'done' : n === now ? 'today' : 'missed';
+    return { goalDone, readingDone, done, protectedDay, state };
+  }
+  function weekActivity() {
+    const activity = calendarActivity();
+    const start = monday(activity.now);
+    return weekdays.map((label, i) => {
+      const { done, state } = activityDay(start + i, activity);
+      return { label, done, state };
+    });
+  }
+  function dayDetails(key, activity = calendarActivity()) {
+    const { now, completed, protectedDays, series } = activity, n = ordinal(key);
     if (!Number.isFinite(n) || n > now) return null;
-    const date = keyFromOrdinal(n), completed = new Set(history(streak)), isDone = completed.has(n);
+    const { goalDone, readingDone, protectedDay } = activityDay(n, activity);
+    const date = keyFromOrdinal(n);
     const recorded = streak.activity?.[date];
-    let first = n, last = n;
-    if (isDone) {
-      while (completed.has(first - 1)) first--;
-      while (last < now && completed.has(last + 1)) last++;
-    }
-    return { date, ordinal: n, today: n === now, done: isDone,
+    const run = series.get(n);
+    let last = n;
+    while (run && last < now && (completed.has(last + 1) || protectedDays.has(last + 1))) last++;
+    return { date, ordinal: n, today: n === now, done: goalDone, readingDone, protected: protectedDay,
       n: n === now ? Math.max(day.n || 0, recorded?.n || 0) : recorded?.n ?? null,
       goal: n === now ? goal : recorded?.goal ?? null,
-      series: isDone ? n - first + 1 : 0, first: isDone ? first : null, last: isDone ? last : null };
+      series: run?.count || 0, first: run?.first ?? null, last: run ? last : null };
   }
   const shortDate = (n) => new Date(n * 864e5).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   function calendarHTML(selected) {
-    fresh();
-    const now = ordinal(today()), dow = (new Date(now * 864e5).getUTCDay() + 6) % 7;
-    const start = now - dow - 21, completed = new Set(history(streak));
+    const activity = calendarActivity();
+    const { now } = activity;
+    const start = monday(now) - 21;
     const requested = ordinal(selected);
-    const details = dayDetails(requested >= start && requested <= now ? keyFromOrdinal(requested) : today());
+    const details = dayDetails(requested >= start && requested <= now ? keyFromOrdinal(requested) : today(), activity);
     const cells = Array.from({ length: 28 }, (_, i) => {
       const n = start + i, date = new Date(n * 864e5), key = keyFromOrdinal(n);
-      const partial = !completed.has(n) && (streak.activity?.[key]?.n > 0 || (n === now && day.n > 0));
-      const status = n > now ? 'ещё не наступил' : completed.has(n) ? 'цель выполнена' : partial ? 'есть прогресс' : 'нет отметки';
+      const { done, goalDone, readingDone, protectedDay } = activityDay(n, activity);
+      const partial = n <= now && !done && !protectedDay && (streak.activity?.[key]?.n > 0 || (n === now && day.n > 0));
+      const status = n > now ? 'ещё не наступил' : goalDone ? 'цель выполнена' : readingDone && protectedDay ? 'чтение завершено, серия защищена' : readingDone ? 'чтение завершено' : protectedDay ? 'серия защищена' : partial ? 'есть прогресс' : 'нет отметки';
       const label = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) + ' — ' + status;
       const inSeries = details.done && n >= details.first && n <= details.last;
-      return '<button type="button" class="reading-cell' + (completed.has(n) && n <= now ? ' is-read' : '') + (partial ? ' has-activity' : '') + (n === now ? ' is-today' : '') + (n === details.ordinal ? ' is-selected' : '') + (inSeries ? ' is-series' : '') + (n > now ? ' is-future' : '') + '" data-f="reading-day" data-date="' + key + '" aria-pressed="' + (n === details.ordinal) + '" aria-label="' + label + '" title="' + label + '"' + (n > now ? ' disabled' : '') + '>' + date.getUTCDate() + '</button>';
+      return '<button type="button" class="reading-cell' + (done && !protectedDay ? ' is-read' : '') + (protectedDay ? ' is-protected' : '') + (partial ? ' has-activity' : '') + (n === now ? ' is-today' : '') + (n === details.ordinal ? ' is-selected' : '') + (inSeries ? ' is-series' : '') + (n > now ? ' is-future' : '') + '" data-f="reading-day" data-date="' + key + '" aria-pressed="' + (n === details.ordinal) + '" aria-label="' + label + '" title="' + label + '"' + (n > now ? ' disabled' : '') + '>' + (protectedDay ? shield : date.getUTCDate()) + '</button>';
     }).join('');
     const dateLabel = new Date(details.ordinal * 864e5).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
     const dateTitle = details.today ? 'Сегодня, ' + shortDate(details.ordinal) : dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1);
-    const status = details.done ? 'Цель выполнена' : details.n > 0 ? 'Цель ещё не выполнена' : details.today ? 'Чтение ещё не начато' : 'Нет отметки о выполнении';
-    const count = details.n == null ? 'Количество стихов не записано' : details.goal == null ? versesWord(details.n) + ' прочитано' : details.n + ' / ' + details.goal + ' стихов';
-    const series = details.done ? '<div class="reading-detail-series"><b>' + daysWord(details.series) + ' подряд на эту дату</b><span>Серия: ' + shortDate(details.first) + (details.last !== details.first ? ' — ' + shortDate(details.last) : '') + '</span></div>' : '';
-    return '<div class="reading-calendar" role="group" aria-label="Последние четыре календарные недели"><div class="reading-weekdays">' + ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => '<span>' + d + '</span>').join('') + '</div><div class="reading-grid">' + cells + '</div><div class="reading-legend"><span><i class="legend-done"></i>Цель выполнена</span><span><i class="legend-partial"></i>Есть прогресс</span></div><div class="reading-day-detail" aria-live="polite"><div class="reading-detail-heading"><b>' + dateTitle + '</b><span class="' + (details.done ? 'is-complete' : '') + '">' + (details.done ? '✓ ' : '') + status + '</span></div><p>' + count + '</p>' + series + '</div></div>';
+    const read = details.done || details.readingDone;
+    const status = details.done ? 'Цель выполнена' : details.readingDone ? 'Чтение завершено' : details.protected ? 'Серия защищена' : details.n > 0 ? 'Цель ещё не выполнена' : details.today ? 'Чтение ещё не начато' : 'Нет отметки о выполнении';
+    const count = details.protected && details.n == null ? 'Серия защищена' : details.n == null ? 'Количество стихов не записано' : details.goal == null ? versesWord(details.n) + ' прочитано' : details.n + ' / ' + details.goal + ' стихов';
+    const seriesLabel = details.series === details.ordinal - details.first + 1 ? ' подряд' : ' чтения';
+    const series = details.done ? '<div class="reading-detail-series"><b>' + daysWord(details.series) + seriesLabel + ' на эту дату</b><span>Серия: ' + shortDate(details.first) + (details.last !== details.first ? ' — ' + shortDate(details.last) : '') + '</span></div>' : '';
+    return '<div class="reading-calendar" role="group" aria-label="Последние четыре календарные недели"><div class="reading-weekdays">' + weekdays.map(d => '<span>' + d + '</span>').join('') + '</div><div class="reading-grid">' + cells + '</div><div class="reading-legend"><span><i class="legend-done"></i>Чтение или цель выполнены</span><span><i class="legend-partial"></i>Есть прогресс</span><span class="reading-legend-shield">' + shield + 'Серия защищена</span></div><div class="reading-day-detail" aria-live="polite"><div class="reading-detail-heading"><b>' + dateTitle + '</b><span class="' + (read ? 'is-complete' : '') + '">' + (read ? '✓ ' : '') + status + '</span></div><p>' + count + '</p>' + (details.readingDone && details.protected && details.n != null ? '<p>Серия защищена</p>' : '') + series + '</div></div>';
   }
   // после синхронизации данные в хранилище могли смениться — перечитываем
-  function reload() { loaded = false; renderRing(); }
+  function refreshWeek() { if (typeof Daily !== 'undefined') Daily.refreshWeek?.(); }
+  function reload() { loaded = false; renderRing(); refreshWeek(); }
 
-  return { init, count, setGoal, openSheet, label, stats, reload, calendarHTML, dayDetails, mergeStreak, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
+  return { init, count, setGoal, openSheet, openFreeze, shield, setFreezeAccount, canShowFreezeNotice, checkGuestFreezeNotice, showFreezeNotice, label, stats, reload, calendarHTML, dayDetails, weekActivity, mergeStreak, optionsHTML, OPTIONS, DWELL, get goal() { load(); return goal; }, versesWord };
 })();
 
 /* ---------------- предложение подключить уведомления ---------------- */
@@ -416,7 +520,7 @@ const DailyWord = (() => {
       <div class="dw-bg">${art ? `<img class="art ok" src="${art.src}" alt="">` : ''}</div>
       <div class="dw-shade"></div>
       <div class="dw-body">
-        <div class="dw-top"><div><span class="dw-kicker">Слово дня</span><span class="dw-date">${esc(date.charAt(0).toUpperCase() + date.slice(1))}</span></div><div class="dw-streak" aria-label="Серия чтения: ${activity.streak}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 1 1-10 0c0-2.5 1-4 3-6 0 3 2 4 2 4 1-3 0-5 0-8z"/></svg><b>${activity.streak}</b><span>${activity.streak === 1 ? 'день' : activity.streak % 10 >= 2 && activity.streak % 10 <= 4 && !(activity.streak % 100 >= 12 && activity.streak % 100 <= 14) ? 'дня' : activity.streak % 10 === 1 && activity.streak % 100 !== 11 ? 'день' : 'дней'} подряд</span></div></div>
+        <div class="dw-top"><div><span class="dw-kicker">Слово дня</span><span class="dw-date">${esc(date.charAt(0).toUpperCase() + date.slice(1))}</span></div><div class="dw-streak" aria-label="Серия чтения: ${activity.streak}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 1 1-10 0c0-2.5 1-4 3-6 0 3 2 4 2 4 1-3 0-5 0-8z"/></svg><b>${activity.streak}</b><span>${activity.streak === 1 ? 'день' : activity.streak % 10 >= 2 && activity.streak % 10 <= 4 && !(activity.streak % 100 >= 12 && activity.streak % 100 <= 14) ? 'дня' : activity.streak % 10 === 1 && activity.streak % 100 !== 11 ? 'день' : 'дней'} в серии</span></div></div>
         <div class="dw-center size-${size}">
           <p class="dw-verse">${esc(v.x)}</p>
           <div class="dw-ref">${esc(v.r)}</div>

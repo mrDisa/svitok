@@ -102,12 +102,12 @@ function loadBook(b) {
 
 /* ---------- мелочи интерфейса ---------- */
 let toastTimer;
-function toast(msg) {
+function toast(msg, duration = 1800) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('on'), 1800);
+  toastTimer = setTimeout(() => t.classList.remove('on'), duration);
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {
@@ -130,9 +130,9 @@ const cardItems = new Map(); // key -> item
 let activeCard = null;
 let activeSince = 0;
 let io;
+let returnVerseCard = null, returnVerseTimer;
 
-function dayIndex() {
-  const d = new Date();
+function dayIndex(d = new Date()) {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 }
 /* картина дня — одна и та же в «Слове дня» и в первой карточке ленты */
@@ -242,6 +242,8 @@ function appendCards(n) {
 
 function resetFeed() {
   const f = feedEl();
+  returnVerseCard = null;
+  clearTimeout(returnVerseTimer);
   f.innerHTML = '';
   cardItems.clear();
   cardArt.clear();
@@ -281,6 +283,7 @@ function onCardActive(card) {
   card.classList.add('is-active');
   activeCard = card;
   activeSince = performance.now();
+  if (returnVerseCard) watchReturnVerse();
   const cards = $$('.card', feedEl());
   const idx = cards.indexOf(card);
   if (idx > 0 && !S.hinted) { S.hinted = true; store.set('hinted', true); $('#swipe-hint').hidden = true; }
@@ -295,6 +298,31 @@ function onCardActive(card) {
     drop.forEach((c) => { io.unobserve(c); cardItems.delete(c.dataset.key); cardArt.delete(c.dataset.key); c.remove(); });
     f.scrollTop -= h;
   }
+}
+
+function watchReturnVerse() {
+  clearTimeout(returnVerseTimer);
+  const card = returnVerseCard;
+  if (!card || card !== activeCard || document.hidden || $('#app').dataset.tab !== 'feed') return;
+  returnVerseTimer = setTimeout(() => {
+    if (!card.isConnected || card !== activeCard || document.hidden || $('#app').dataset.tab !== 'feed') return;
+    const verse = cardItems.get(card.dataset.key);
+    if (!verse || verse.id !== verseOfDay().id) return;
+    returnVerseCard = null;
+    Goal.count(verse.id);
+    ReturnVisit.dismiss();
+  }, Goal.DWELL * 1000);
+}
+
+function openVerseOfDay() {
+  openTab('feed');
+  currentTopic = 'foryou';
+  $$('.chip').forEach(chip => chip.classList.toggle('on', chip.dataset.topic === currentTopic));
+  resetFeed();
+  returnVerseCard = $('.card', feedEl());
+  const text = returnVerseCard?.querySelector('.verse');
+  text?.setAttribute('tabindex', '-1');
+  text?.focus({ preventScroll: true });
 }
 
 function toggleLike(card, it, forceOn) {
@@ -1117,6 +1145,7 @@ function openTab(name) {
   closeSheet();
   if (name !== 'bible') clearSelection();
   $('#app').dataset.tab = name;
+  if (returnVerseCard) watchReturnVerse();
   Chats.syncNavigation();
   $$('.view').forEach((v) => v.classList.toggle('on', v.dataset.view === name));
   $$('#tabbar button').forEach((b) => {
@@ -1318,6 +1347,7 @@ async function startApp() {
   initEdgeBack();
   Support.init();
   Daily.init();
+  document.addEventListener('visibilitychange', () => { if (returnVerseCard) watchReturnVerse(); });
   const socialReady = Social.init();
   Chats.init();
   Posts.init();
@@ -1327,6 +1357,7 @@ async function startApp() {
   if (location.hash !== '#support') {
     Onboarding.init();
     socialReady.then(() => PushOnboarding.reconcile()).catch(() => {});
+    socialReady.then(() => Goal.checkGuestFreezeNotice()).catch(() => {});
   }
   // открыли по ссылке на стих (из Telegram) — сразу показываем главу вместо «Слова дня»
   const link = Tg.verseLink();
@@ -1341,7 +1372,7 @@ async function startApp() {
     socialReady.then(() => { if ($('#app').dataset.tab === tab && tab === 'chats') { const id = new URLSearchParams(location.search).get('chat'); if (id) Chats.navigate(id); else Chats.render(); } });
   } else {
     openTab('today');
-    SupportPrompt.maybeShow();
+    if (!ReturnVisit.hasOffer()) SupportPrompt.maybeShow();
   }
 
   $('#tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) openTab(b.dataset.tab); });
